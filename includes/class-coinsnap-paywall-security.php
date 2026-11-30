@@ -117,6 +117,22 @@ class Coinsnap_Paywall_Security {
 		return $h;
 	}
 
+	/**
+	 * The payment server's own reason for refusing a call (the "message" of its error reply), as plain
+	 * text of at most 200 characters; '' when there is none. For the log and for wp-admin only.
+	 */
+	public static function api_reason( $body ): string {
+		if ( ! is_array( $body ) ) {
+			return '';
+		}
+		$reason = $body['message'] ?? ( $body['errors'][0]['message'] ?? ( $body['error'] ?? ( $body[0]['message'] ?? '' ) ) );
+		if ( ! is_string( $reason ) ) {
+			return '';
+		}
+		$reason = trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( $reason ) ) );
+		return function_exists( 'mb_substr' ) ? mb_substr( $reason, 0, 200 ) : substr( $reason, 0, 200 );
+	}
+
 	/** @return array{code:int, body:mixed} code 0 = network error */
 	private static function api( array $cfg, string $method, string $path, ?array $body = null ): array {
 		$args = [ 'method' => $method, 'timeout' => 15, 'headers' => self::headers( $cfg ) ];
@@ -336,7 +352,9 @@ class Coinsnap_Paywall_Security {
 		$r   = self::api( $cfg, 'POST', '/invoices', $fields );
 		$inv = $r['body'];
 		if ( $r['code'] !== 200 || ! is_array( $inv ) || ! is_string( $inv['id'] ?? null ) || ! is_string( $inv['checkoutLink'] ?? null ) ) {
-			self::log( 'info', 'invoice create failed' );
+			// Why the server refused it (status and its message), so the admin can find the cause in the log.
+			$why = self::api_reason( $inv );
+			self::log( 'info', 'invoice create failed status=' . $r['code'] . ( $why !== '' ? ' message=' . $why : '' ) );
 			return null;
 		}
 

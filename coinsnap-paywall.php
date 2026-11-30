@@ -151,7 +151,7 @@ class CoinsnapPaywall {
                     }
                 }
             }
-            catch (\Exception $e) {
+            catch (\Throwable $e) {
                 $response = [
                         'result' => false,
                         'message' => __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall')
@@ -184,14 +184,28 @@ class CoinsnapPaywall {
             if (($this_store['code'] ?? 0) === 200) {
                 $response = ['result' => true,'message' => $_message_connected.' ('.$connectionData.')'];
             }
+            else {
+                $response['message'] .= ' ('.esc_html(self::connectionProblem($this_store)).')';
+            }
         }
-        catch (\Exception $e) {
+        catch (\Throwable $e) {
             $response['message'] =  __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall');
         }
 
         $this->sendJsonResponse($response);
     }
     
+    // Why the store lookup failed, for the admin's status line: "HTTP 401: Unauthorized", or a fixed text
+    // when the server could not be reached. Plain text; no key, no store ID.
+    public static function connectionProblem(array $store): string {
+        $code = (int) ($store['code'] ?? 0);
+        if ($code === 0) {
+            return __('the payment server could not be reached', 'coinsnap-paywall');
+        }
+        $reason = (string) ($store['reason'] ?? '');
+        return 'HTTP '.$code.($reason !== '' ? ': '.$reason : '');
+    }
+
     public function sendJsonResponse(array $response): void {
         echo wp_json_encode($response);
         exit();
