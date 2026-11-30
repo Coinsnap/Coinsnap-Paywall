@@ -40,10 +40,9 @@ class Coinsnap_Paywall_Client {
         $method = 'GET';
         $response = $this->remoteRequest($method, $url, $headers);
         
-        if ($response['status'] === 200) {
-            $body = $response['body'];
-        }
-        else {
+        // Unreachable, an error status or a reply that is not JSON: an error result, never a warning or fatal error.
+        $body = (($response['status'] ?? 0) === 200) ? $response['body'] : null;
+        if (!is_array($body)) {
             return array('result' => false, 'error' => 'ratesLoadingError');
         }
         
@@ -56,6 +55,10 @@ class Coinsnap_Paywall_Client {
     
     public function checkPaymentData($amount,$currency,$provider = 'coinsnap',$mode = 'invoice'): array {
         
+        // Coinsnap converts the amount itself, so its check needs no exchange rates:
+        // a rates service that is down or rate-limited must not change what the status line says.
+        $rate = null;
+        if($provider !== 'coinsnap'){
         $btcPayCurrencies = $this->loadExchangeRates();
             
         if(!$btcPayCurrencies['result']){
@@ -67,6 +70,7 @@ class Coinsnap_Paywall_Client {
             }
             
             $rate = 1/$btcPayCurrencies['data'][strtolower($currency)]['value'];
+        }
                 
         
         if($provider === 'bitcoin' || $provider === 'lightning'){
@@ -139,7 +143,8 @@ class Coinsnap_Paywall_Client {
             return array('code' => $response['status'], 'result' => $response['body']);
         }
         else {
-            return ['code' => $response['status'] ?? 0, 'result' => []];
+            // The server's own reason, for the admin's status line.
+            return ['code' => $response['status'] ?? 0, 'result' => [], 'reason' => Coinsnap_Paywall_Security::api_reason($response['body'] ?? null)];
         }
     }
     
