@@ -16,7 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Coinsnap_Paywall_Security {
 
 	const OPTIONS       = 'coinsnap_paywall_options';
-	const DB_VERSION    = '2';
+	// 3, not 2: version 1.3.2 already saved coinsnap_paywall_db_version = 2 for its own table
+	// (coinsnap_paywall_access). With 2 here, a site updated from 1.3.2 would never get the invoice table.
+	const DB_VERSION    = '3';
 	const DB_OPTION     = 'coinsnap_paywall_db_version';
 	const UPGRADED_AT   = 'coinsnap_paywall_security_upgraded_at';
 	const STATE_KEY     = 'coinsnap_paywall_btcpay_state';
@@ -437,13 +439,13 @@ class Coinsnap_Paywall_Security {
 		if ( self::has_access( $postId ) ) {
 			return [ 'paid' => true, 'pending' => false ];
 		}
-		self::claim_legacy_invoice( $postId );
+		$pending = self::claim_legacy_invoice( $postId );
 		if ( self::has_access( $postId ) ) {
 			return [ 'paid' => true, 'pending' => false ];
 		}
 		$token = self::read_token();
 		if ( $token === '' ) {
-			return [ 'paid' => false, 'pending' => false ];
+			return [ 'paid' => false, 'pending' => $pending ];
 		}
 		global $wpdb;
 		$rows = $wpdb->get_results( $wpdb->prepare(
@@ -451,7 +453,6 @@ class Coinsnap_Paywall_Security {
 			self::table(), self::token_hash( $token ), $postId, 'pending', gmdate( 'Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS )
 		), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
-		$pending = false;
 		foreach ( (array) $rows as $row ) {
 			$result = self::confirm_invoice( $row );
 			if ( $result === 'paid' ) {
@@ -535,47 +536,64 @@ class Coinsnap_Paywall_Security {
 	 * The old version kept the invoice ID only in a browser cookie. For one day after the
 	 * upgrade, such an invoice is accepted once if the API says it is Settled for the
 	 * paywall's current price and currency. The cookie is read as JSON, never unserialized.
+	 *
+	 * Returns true while that invoice is still open (not paid yet, or the API could not be asked):
+	 * the old cookie is then kept, so a visitor who pays a moment later is still recognised.
+	 * In every other case the cookie is removed.
 	 */
-	public static function claim_legacy_invoice( int $postId ): void {
+	public static function claim_legacy_invoice( int $postId ): bool {
 		$name = self::LEGACY_COOKIE . $postId;
 		if ( ! isset( $_COOKIE[ $name ] ) ) {
-			return;
+			return false;
 		}
-		$raw = (string) wp_unslash( $_COOKIE[ $name ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		if ( ! headers_sent() ) {
-			setcookie( $name, '', time() - 3600, '/' );
+		$raw  = (string) wp_unslash( $_COOKIE[ $name ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$open = self::legacy_invoice_open( $postId, $raw );
+		if ( ! $open ) {
+			unset( $_COOKIE[ $name ] );
+			if ( ! headers_sent() ) {
+				setcookie( $name, '', time() - 3600, '/' );
+			}
 		}
+		return $open;
+	}
+
+	/** Accepts the old invoice if it is paid. @return bool true = still open, keep the cookie */
+	private static function legacy_invoice_open( int $postId, string $raw ): bool {
 		$upgradedAt = (int) get_option( self::UPGRADED_AT, 0 );
 		if ( $upgradedAt <= 0 || time() > $upgradedAt + self::LEGACY_WINDOW ) {
-			return;
+			return false;
 		}
 		$data      = json_decode( $raw, true );
 		$invoiceId = is_array( $data ) && is_string( $data['invoice_id'] ?? null ) ? $data['invoice_id'] : '';
 		if ( ! preg_match( '/^[A-Za-z0-9_-]{1,64}$/', $invoiceId ) ) {
-			return;
+			return false;
 		}
 		$paywall = self::paywall_for_post( $postId );
 		$cfg     = self::config();
 		if ( $paywall === null || ! self::is_configured( $cfg ) ) {
-			return;
+			return false;
 		}
 		try {
 			$invoice = self::fetch_invoice( $cfg, $invoiceId );
 		} catch ( RuntimeException $e ) {
 			self::log( 'info', 'retry: API unavailable', $invoiceId );
-			return;
+			return true;
 		}
 		if ( $invoice === null ) {
-			return;
+			return false;
 		}
 		$isBtcpay = $cfg['provider'] === 'btcpay';
 		$meta     = is_array( $invoice['metadata'] ?? null ) ? $invoice['metadata'] : [];
 		// Old Coinsnap invoices carry metadata.type; old BTCPay invoices had no metadata.
 		if ( ! $isBtcpay && ( $meta['type'] ?? '' ) !== self::INVOICE_TYPE ) {
-			return;
+			return false;
 		}
-		if ( isset( $meta['paywallId'] ) || ! self::invoice_pays( $invoice, $paywall['price'], $paywall['currency'], $isBtcpay ) ) {
-			return; // new-style invoices are handled from their own record
+		if ( isset( $meta['paywallId'] ) ) {
+			return false; // new-style invoices are handled from their own record
+		}
+		if ( ! self::invoice_pays( $invoice, $paywall['price'], $paywall['currency'], $isBtcpay ) ) {
+			// Not paid yet: ask again on the next check. Anything else (paid for another amount, expired) is final.
+			return in_array( (string) ( $invoice['status'] ?? '' ), [ 'New', 'Processing' ], true );
 		}
 		$token = self::ensure_token( $paywall['duration'] * HOUR_IN_SECONDS + DAY_IN_SECONDS );
 		global $wpdb;
@@ -590,6 +608,7 @@ class Coinsnap_Paywall_Security {
 		if ( (int) $wpdb->rows_affected === 1 ) {
 			self::log( 'info', 'legacy invoice accepted', $invoiceId );
 		}
+		return false;
 	}
 
 	/* ---------------------------------------------------------------------

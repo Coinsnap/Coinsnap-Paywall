@@ -36,7 +36,7 @@ Current plugin version: **1.3.1**
 
 - WordPress **5.2 or newer**
 - PHP **8.0 or newer**
-- Tested with WordPress **6.9.x**
+- Tested with WordPress **7.1**
 - A **Coinsnap merchant account**, or
 - Your own **BTCPay Server**
 
