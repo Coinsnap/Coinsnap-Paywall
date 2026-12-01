@@ -4,7 +4,7 @@ Tags: bitcoin, lightning, paywall, micropayments, btcpay
 Requires at least: 5.2
 Tested up to: 6.9.1
 Requires PHP: 8.0
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,3 +186,34 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 9. Bitcoin and Lightning payment page
 10. Premium content unlocked after payment
 
+== Changelog ==
+
+= 1.0.0 :: 2024-07-08 =
+* Initial release.
+
+= 1.1.0 :: 2025-01-23 =
+* Update: Gateway connection check is added
+
+= 1.2.0 :: 2025-07-14 =
+* Update: BTCPay and Coinsnap connection check is added on gateway change
+* Update: Added metadata field called type in the transaction
+* Update: Added support for Visual composer
+* Update: Added Coinsnap currencies support
+* Compatibility with Wordpress 6.8.1 is tested
+
+= 1.3.0 :: 2025-12-02 =
+* Update: Minimum order amount is added to connection status notice in backend.
+* Update: Plugin is renamed to "Coinsnap Bitcoin Paywall"
+
+= 1.3.1 :: 2025-12-03 =
+* Plugin menu update
+* Compatibility with Wordpress 6.9 is tested.
+
+= 1.3.2 :: 2026-12-01 =
+* Security: Paid content is unlocked only after Coinsnap or BTCPay Server confirms that an invoice created by this plugin is paid in full. Price, currency and access duration come from the paywall settings and are no longer taken from the browser.
+* Security: Paid access now belongs to the browser that paid. Before, one payment could unlock the content for other visitors. Access bought with earlier versions is not carried over; a payment started before the update is still accepted for 24 hours.
+* Security: API keys are no longer sent to the browser and are shown masked in the settings (leave the field empty to keep the saved key). The BTCPay Server setup accepts only a key limited to one store and asks for fewer permissions.
+* Fix: Paid content no longer appears in automatic excerpts (REST API, RSS feed, embeds, archive and search pages). Visitors who paid and hand-written excerpts are not affected.
+* Fix: With Coinsnap, the connection status no longer needs the CoinGecko exchange-rate service. Before, it said "No payment method is configured" or failed with an error when that service was unreachable.
+* Update: When a connection fails, the connection status shows the payment server's reason (for example "HTTP 401: Unauthorized"). A refused invoice is written to the log with the reason.
+* Update: Invoices carry an order ID and details of the purchase (post title, paywall, access duration), so payments are easier to match in Coinsnap or BTCPay Server.
