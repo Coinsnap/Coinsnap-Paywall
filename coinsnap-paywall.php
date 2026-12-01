@@ -8,11 +8,9 @@
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-paywall
  * Domain Path:         /languages
- * Tested up to:        6.9
+ * Tested up to:        7.1
  * License:             GPL2
  * License URI:         https://www.gnu.org/licenses/gpl-2.0.html
- *
- * Network:             true
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -69,7 +67,7 @@ function coinsnap_paywall_activate() {
 	Coinsnap_Paywall_Security::install();
 }
 
-/** Plugin updates don't run the activation hook: create the invoice table on the first request after an update. */
+/** Plugin updates don't run the activation hook: create the invoice table on the first request after an update (from 1.3.1, 1.3.2 or an earlier build of this version). */
 function coinsnap_paywall_maybe_upgrade() {
 	Coinsnap_Paywall_Security::maybe_install();
 }
