@@ -4,7 +4,7 @@ Tags: bitcoin, lightning, paywall, micropayments, btcpay
 Requires at least: 5.2
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,11 +209,22 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 * Plugin menu update
 * Compatibility with Wordpress 6.9 is tested.
 
-= 1.3.2 :: 2026-12-01 =
-* Security: Paid content is unlocked only after Coinsnap or BTCPay Server confirms that an invoice created by this plugin is paid in full. Price, currency and access duration come from the paywall settings and are no longer taken from the browser.
-* Security: Paid access now belongs to the browser that paid. Before, one payment could unlock the content for other visitors. Access bought with earlier versions is not carried over; a payment started before the update is still accepted for 24 hours.
+= 1.3.2 :: 2026-09-23 =
+* Fix: Paid access was stored with a numeric session ID, so one payment could unlock the content for other visitors. Existing access records are reset on update.
+* Security: Access is only granted after the payment is verified with the payment gateway.
+* Security: Price, currency and access duration are taken from the paywall settings instead of the browser.
+* Fix: BTCPay Server setup called a function that did not exist when the new API key came back from BTCPay Server.
+* Fix: Connection status messages said "Coinsnap Bitcoin Voting" instead of "Coinsnap Bitcoin Paywall".
+* Update: On a multisite, the plugin can be activated per site.
+* Note: 1.3.2 was available on WordPress.org as a download only and was not offered as an update. 1.3.3 contains all of it.
+
+= 1.3.3 :: 2026-12-01 =
+* Security: Paid content is unlocked only after Coinsnap or BTCPay Server confirms that an invoice created by this plugin is paid in full. Amount and currency are now checked as well, and each invoice unlocks once.
+* Security: Paid access belongs to the browser that paid, through a random access cookie instead of a PHP session. Access bought with earlier versions is not carried over; a payment started before the update is still accepted for 24 hours.
+* Security: The two public requests that earlier versions used to check an invoice and grant access were removed. The page now only asks the site whether access has been paid.
 * Security: API keys are no longer sent to the browser and are shown masked in the settings (leave the field empty to keep the saved key). The BTCPay Server setup accepts only a key limited to one store and asks for fewer permissions.
 * Fix: Paid content no longer appears in automatic excerpts (REST API, RSS feed, embeds, archive and search pages). Visitors who paid and hand-written excerpts are not affected.
 * Fix: With Coinsnap, the connection status no longer needs the CoinGecko exchange-rate service. Before, it said "No payment method is configured" or failed with an error when that service was unreachable.
 * Update: When a connection fails, the connection status shows the payment server's reason (for example "HTTP 401: Unauthorized"). A refused invoice is written to the log with the reason.
 * Update: Invoices carry an order ID and details of the purchase (post title, paywall, access duration), so payments are easier to match in Coinsnap or BTCPay Server.
+* Compatibility with WordPress 7.1 is tested.
