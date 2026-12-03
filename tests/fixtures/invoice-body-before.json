@@ -1,0 +1,7760 @@
+{
+ "about": "What Coinsnap Bitcoin Paywall 1.3.3 (main at 57c49f4) does today when a visitor starts a payment through the public AJAX actions coinsnap_paywall_create_invoice / coinsnap_create_invoice and when the browser asks coinsnap_paywall_check_access whether it is paid: the provider requests (method, URL path with host and store replaced, header NAMES, decoded body), the JSON returned to the browser, the cookies set on the response (attributes, never the value), the resulting row in {prefix}coinsnap_paywall_invoices (never the token hash) and whether the visitor then sees the paid part of the post. Recorded 2026-12-03 over HTTP (form-encoded POST to admin-ajax.php, logged out, with the visitor cookie, as assets/js/paywall.js does) in a throwaway WordPress 7.1.5 / PHP 8.3.37 / MariaDB 11.8 with a capture mu-plugin that recorded every outgoing request inside the site request and answered with the canned provider replies of tests/parity-test.php (functions parity_fake_*, copied verbatim). Compared by tests/parity-test.php.",
+ "placeholders": {
+  "<orderId>": "paywall-<paywall ID>-<post ID>-<12 hex>, generated per invoice (the test also checks the two IDs)",
+  "<invoiceId>": "the invoice ID the provider returned (parity + 12 characters from the test fake); must be one the fake issued in this case",
+  "<paywallId>": "the paywall post ID (post type paywall-shortcode)",
+  "<postId>": "the paywalled post ID",
+  "<permalink>": "get_permalink() of the paywalled post (https when the request is https)",
+  "<version>": "the plugin version from its header",
+  "<host>": "the provider host: app.coinsnap.io, or the host of the configured BTCPay URL",
+  "<storeId>": "the configured store ID",
+  "<token>": "the visitor access token: 64 lowercase hex characters; the value is never recorded",
+  "<expires>": "row.access_expires set BY THIS STEP to now + duration_hours (+/- 300 s), different from its value before the step",
+  "<unchanged>": "row.access_expires exactly as before this step (access not extended)"
+ },
+ "answers": {
+  "": "no canned answer (no provider call expected)",
+  "create-refused": "the create call is refused: Coinsnap 400 {\"message\":\"Amount must be a number greater than 0.\",\"field\":\"amount\"}, BTCPay 400 [{\"path\":\"amount\",\"message\":\"...\"}]",
+  "settled": "GET invoice: status Settled, additionalStatus None, amount/currency/metadata exactly as created",
+  "settled-wrong-amount": "Settled, paid with the smallest amount of the currency (0.01 EUR, 1 JPY, 1 sat, 0.00000001 BTC)",
+  "settled-wrong-currency": "Settled, currency USD (EUR for a USD paywall)",
+  "settled-other-post": "Settled, metadata.postId = the post ID + 100000",
+  "settled-other-paywall": "Settled, metadata.paywallId = the paywall ID + 100000",
+  "settled-marked": "Settled, additionalStatus Marked (BTCPay: settled by hand)",
+  "new": "status New",
+  "expired": "status Expired",
+  "unknown": "the provider does not know the invoice: Coinsnap 400, BTCPay 404",
+  "error-500": "HTTP 500 {\"message\":\"parity test: server error\"}",
+  "network-error": "WP_Error (cURL error 7), no HTTP answer"
+ },
+ "fake_invoice": "Created invoices as the fake returns them: Coinsnap {id, status New, additionalStatus None, amount (sats: 1 fiat unit = 1000 sats, BTC x 100000000, SATS as asked; number), invoiceAmount and fiatAmount (the asked amount as a number), currency, orderId, metadata (+ orderId), checkoutLink https://pay.parity.test/i/<id>}; BTCPay {id, status, additionalStatus, amount (string, as sent), currency, metadata, checkoutLink}.",
+ "access": "access = the post page, read as the visitor, shows the text after [paywall_payment] (for a post without a paywall it is always shown).",
+ "cases": [
+  {
+   "id": "coinsnap-eur",
+   "provider": "coinsnap",
+   "what": "EUR with cents; price saved as 2.5 (sent as 2.50); 48 hours; titles with an apostrophe and an ampersand. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Members' wall & more",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "48"
+    }
+   },
+   "post": {
+    "title": "Alice's guide & tips",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Alice's guide & tips",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Alice's guide & tips",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Alice's guide & tips",
+         "paywallTitle": "Members' wall & more",
+         "pageUrl": "<permalink>",
+         "durationHours": 48,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-jpy",
+   "provider": "coinsnap",
+   "what": "JPY, no cents; 24 hours. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Yen wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "500",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "JPY",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Yen article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "500",
+        "currency": "JPY",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Yen article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Yen article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "500",
+           "total": "500",
+           "currency": "JPY"
+          }
+         ],
+         "postTitle": "Yen article",
+         "paywallTitle": "Yen wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-sats",
+   "provider": "coinsnap",
+   "what": "SATS; 6 hours. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-btc",
+   "provider": "coinsnap",
+   "what": "BTC 0.00001 (saved by the form as the float 1.0E-5); 800 hours, so the access cookie lives longer than 30 days. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Bitcoin wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1.0E-5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "BTC",
+     "_coinsnap_paywall_duration": "800"
+    }
+   },
+   "post": {
+    "title": "Bitcoin article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "0.00001000",
+        "currency": "BTC",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Bitcoin article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Bitcoin article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "0.00001000",
+           "total": "0.00001000",
+           "currency": "BTC"
+          }
+         ],
+         "postTitle": "Bitcoin article",
+         "paywallTitle": "Bitcoin wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 800,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2966400
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-alias",
+   "provider": "coinsnap",
+   "what": "EUR with cents; price saved as 2.5 (sent as 2.50); 48 hours; titles with an apostrophe and an ampersand. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Members' wall & more",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "48"
+    }
+   },
+   "post": {
+    "title": "Alice's guide & tips",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Alice's guide & tips",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Alice's guide & tips",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Alice's guide & tips",
+         "paywallTitle": "Members' wall & more",
+         "pageUrl": "<permalink>",
+         "durationHours": 48,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-jpy-alias",
+   "provider": "coinsnap",
+   "what": "JPY, no cents; 24 hours. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Yen wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "500",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "JPY",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Yen article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "500",
+        "currency": "JPY",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Yen article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Yen article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "500",
+           "total": "500",
+           "currency": "JPY"
+          }
+         ],
+         "postTitle": "Yen article",
+         "paywallTitle": "Yen wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-sats-alias",
+   "provider": "coinsnap",
+   "what": "SATS; 6 hours. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-btc-alias",
+   "provider": "coinsnap",
+   "what": "BTC 0.00001 (saved by the form as the float 1.0E-5); 800 hours, so the access cookie lives longer than 30 days. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Bitcoin wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1.0E-5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "BTC",
+     "_coinsnap_paywall_duration": "800"
+    }
+   },
+   "post": {
+    "title": "Bitcoin article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "0.00001000",
+        "currency": "BTC",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Bitcoin article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Bitcoin article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "0.00001000",
+           "total": "0.00001000",
+           "currency": "BTC"
+          }
+         ],
+         "postTitle": "Bitcoin article",
+         "paywallTitle": "Bitcoin wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 800,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2966400
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-defaults",
+   "provider": "coinsnap",
+   "what": "Paywall with only a price (no currency, no duration: defaults SATS and 24 hours) and empty paywall and post titles (empty metadata values are left out).",
+   "paywall": {
+    "title": "",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1000",
+     "_coinsnap_paywall_theme": "light"
+    }
+   },
+   "post": {
+    "title": "",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "1000",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Paywall access",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Paywall access",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "1000",
+           "total": "1000",
+           "currency": "SATS"
+          }
+         ],
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "1000",
+      "currency": "SATS",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "1000",
+      "currency": "SATS",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-new",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. New: still pending; later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "new",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-expired",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Expired: row closed; a later Settled answer is never asked for (no provider call), no access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "expired",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "expired",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "expired",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-wrong-amount",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Settled for the smallest amount (0.01 EUR): refused, row invalid; a later Settled in full is never asked for.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-amount",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-wrong-currency",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Settled in another currency (USD): refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-currency",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-other-post",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Settled, but metadata.postId belongs to another post: refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-other-post",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-other-paywall",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Settled, but metadata.paywallId belongs to another paywall: refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-other-paywall",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-error-500",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Provider answers HTTP 500: still pending (retry); later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "error-500",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-network-error",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Network error: still pending (retry); later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "network-error",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-unknown",
+   "provider": "coinsnap",
+   "what": "EUR 2.50, 24 hours. Provider does not know the invoice (Coinsnap 400, BTCPay 404): row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "unknown",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-sats-wrong-amount",
+   "provider": "coinsnap",
+   "what": "SATS 2100, 6 hours. Settled for 1 sat: refused, row invalid.",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-amount",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-no-paywall",
+   "provider": "coinsnap",
+   "what": "Post without a paywall: start refused without a provider call; status check without a cookie.",
+   "paywall": null,
+   "post": {
+    "title": "Free article",
+    "content": "A post without a paywall. PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": false,
+       "data": {
+        "message": "Payment could not be started. Please try again later."
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-refused",
+   "provider": "coinsnap",
+   "what": "Provider refuses the invoice (HTTP 400): generic error to the visitor, no cookie, no row.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "create-refused",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": false,
+       "data": {
+        "message": "Payment could not be started. Please try again later."
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur",
+   "provider": "btcpay",
+   "what": "EUR with cents; price saved as 2.5 (sent as 2.50); 48 hours; titles with an apostrophe and an ampersand. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Members' wall & more",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "48"
+    }
+   },
+   "post": {
+    "title": "Alice's guide & tips",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Alice's guide & tips",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Alice's guide & tips",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Alice's guide & tips",
+         "paywallTitle": "Members' wall & more",
+         "pageUrl": "<permalink>",
+         "durationHours": 48,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-jpy",
+   "provider": "btcpay",
+   "what": "JPY, no cents; 24 hours. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Yen wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "500",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "JPY",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Yen article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "500",
+        "currency": "JPY",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Yen article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Yen article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "500",
+           "total": "500",
+           "currency": "JPY"
+          }
+         ],
+         "postTitle": "Yen article",
+         "paywallTitle": "Yen wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-sats",
+   "provider": "btcpay",
+   "what": "SATS; 6 hours. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-btc",
+   "provider": "btcpay",
+   "what": "BTC 0.00001 (saved by the form as the float 1.0E-5); 800 hours, so the access cookie lives longer than 30 days. Start through coinsnap_paywall_create_invoice; Settled in full; Settled asked again 2 s later (access not extended, no provider call).",
+   "paywall": {
+    "title": "Bitcoin wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1.0E-5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "BTC",
+     "_coinsnap_paywall_duration": "800"
+    }
+   },
+   "post": {
+    "title": "Bitcoin article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "0.00001000",
+        "currency": "BTC",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Bitcoin article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Bitcoin article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "0.00001000",
+           "total": "0.00001000",
+           "currency": "BTC"
+          }
+         ],
+         "postTitle": "Bitcoin article",
+         "paywallTitle": "Bitcoin wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 800,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2966400
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "pause_seconds": 2,
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<unchanged>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-alias",
+   "provider": "btcpay",
+   "what": "EUR with cents; price saved as 2.5 (sent as 2.50); 48 hours; titles with an apostrophe and an ampersand. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Members' wall & more",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "48"
+    }
+   },
+   "post": {
+    "title": "Alice's guide & tips",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Alice's guide & tips",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Alice's guide & tips",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Alice's guide & tips",
+         "paywallTitle": "Members' wall & more",
+         "pageUrl": "<permalink>",
+         "durationHours": 48,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "48",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-jpy-alias",
+   "provider": "btcpay",
+   "what": "JPY, no cents; 24 hours. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Yen wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "500",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "JPY",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Yen article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "500",
+        "currency": "JPY",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Yen article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Yen article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "500",
+           "total": "500",
+           "currency": "JPY"
+          }
+         ],
+         "postTitle": "Yen article",
+         "paywallTitle": "Yen wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "500",
+      "currency": "JPY",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-sats-alias",
+   "provider": "btcpay",
+   "what": "SATS; 6 hours. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-btc-alias",
+   "provider": "btcpay",
+   "what": "BTC 0.00001 (saved by the form as the float 1.0E-5); 800 hours, so the access cookie lives longer than 30 days. Start through the old action name coinsnap_create_invoice; Settled in full.",
+   "paywall": {
+    "title": "Bitcoin wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1.0E-5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "BTC",
+     "_coinsnap_paywall_duration": "800"
+    }
+   },
+   "post": {
+    "title": "Bitcoin article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "0.00001000",
+        "currency": "BTC",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Bitcoin article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Bitcoin article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "0.00001000",
+           "total": "0.00001000",
+           "currency": "BTC"
+          }
+         ],
+         "postTitle": "Bitcoin article",
+         "paywallTitle": "Bitcoin wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 800,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2966400
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "0.00001000",
+      "currency": "BTC",
+      "duration_hours": "800",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-defaults",
+   "provider": "btcpay",
+   "what": "Paywall with only a price (no currency, no duration: defaults SATS and 24 hours) and empty paywall and post titles (empty metadata values are left out).",
+   "paywall": {
+    "title": "",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "1000",
+     "_coinsnap_paywall_theme": "light"
+    }
+   },
+   "post": {
+    "title": "",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "1000",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Paywall access",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Paywall access",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "1000",
+           "total": "1000",
+           "currency": "SATS"
+          }
+         ],
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "1000",
+      "currency": "SATS",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "1000",
+      "currency": "SATS",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-new",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. New: still pending; later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "new",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-expired",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Expired: row closed; a later Settled answer is never asked for (no provider call), no access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "expired",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "expired",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "expired",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-wrong-amount",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Settled for the smallest amount (0.01 EUR): refused, row invalid; a later Settled in full is never asked for.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-amount",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-wrong-currency",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Settled in another currency (USD): refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-currency",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-other-post",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Settled, but metadata.postId belongs to another post: refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-other-post",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-other-paywall",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Settled, but metadata.paywallId belongs to another paywall: refused, row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-other-paywall",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-error-500",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Provider answers HTTP 500: still pending (retry); later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "error-500",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-network-error",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Network error: still pending (retry); later Settled: access.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "network-error",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": true
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-unknown",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. Provider does not know the invoice (Coinsnap 400, BTCPay 404): row invalid.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "unknown",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-eur-marked",
+   "provider": "btcpay",
+   "what": "EUR 2.50, 24 hours. BTCPay Settled with additionalStatus Marked (settled by hand): refused, row invalid; a later Settled is never asked for.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-marked",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-sats-wrong-amount",
+   "provider": "btcpay",
+   "what": "SATS 2100, 6 hours. Settled for 1 sat: refused, row invalid.",
+   "paywall": {
+    "title": "Sats wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2100",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "SATS",
+     "_coinsnap_paywall_duration": "6"
+    }
+   },
+   "post": {
+    "title": "Sats article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2100",
+        "currency": "SATS",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Sats article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Sats article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2100",
+           "total": "2100",
+           "currency": "SATS"
+          }
+         ],
+         "postTitle": "Sats article",
+         "paywallTitle": "Sats wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 6,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": false,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled-wrong-amount",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "btcpay",
+      "amount": "2100",
+      "currency": "SATS",
+      "duration_hours": "6",
+      "status": "invalid",
+      "access_expires": null
+     },
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "btcpay-no-paywall",
+   "provider": "btcpay",
+   "what": "Post without a paywall: start refused without a provider call; status check without a cookie.",
+   "paywall": null,
+   "post": {
+    "title": "Free article",
+    "content": "A post without a paywall. PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": false,
+       "data": {
+        "message": "Payment could not be started. Please try again later."
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": true
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": true
+    }
+   ]
+  },
+  {
+   "id": "btcpay-refused",
+   "provider": "btcpay",
+   "what": "Provider refuses the invoice (HTTP 400): generic error to the visitor, no cookie, no row.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "create-refused",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "Authorization"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "checkout": {
+         "redirectURL": "<permalink>",
+         "redirectAutomatically": true
+        }
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": false,
+       "data": {
+        "message": "Payment could not be started. Please try again later."
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "",
+     "requests": [],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": false,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": null,
+     "access": false
+    }
+   ]
+  },
+  {
+   "id": "coinsnap-eur-https",
+   "provider": "coinsnap",
+   "https": true,
+   "what": "EUR 2.50, 24 hours, site served over https (Secure cookie). Settled.",
+   "paywall": {
+    "title": "Wall",
+    "meta": {
+     "_coinsnap_paywall_description": "Parity test paywall",
+     "_coinsnap_paywall_button_text": "Pay Now",
+     "_coinsnap_paywall_price": "2.5",
+     "_coinsnap_paywall_theme": "light",
+     "_coinsnap_paywall_currency": "EUR",
+     "_coinsnap_paywall_duration": "24"
+    }
+   },
+   "post": {
+    "title": "Article",
+    "content": "Teaser words before the paywall. [paywall_payment id=\"<paywallId>\"] PARITYPAIDPARTMARKER and more paid words."
+   },
+   "steps": [
+    {
+     "action": "coinsnap_paywall_create_invoice",
+     "answer": "",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": {
+        "amount": "2.50",
+        "currency": "EUR",
+        "orderId": "<orderId>",
+        "metadata": {
+         "type": "Coinsnap Bitcoin Paywall",
+         "orderId": "<orderId>",
+         "paywallId": "<paywallId>",
+         "postId": "<postId>",
+         "itemDesc": "Access to: Article",
+         "itemCode": "paywall-<paywallId>",
+         "lineItems": [
+          {
+           "name": "Access to: Article",
+           "sku": "paywall-<paywallId>",
+           "quantity": 1,
+           "price": "2.50",
+           "total": "2.50",
+           "currency": "EUR"
+          }
+         ],
+         "postTitle": "Article",
+         "paywallTitle": "Wall",
+         "pageUrl": "<permalink>",
+         "durationHours": 24,
+         "platform": "wordpress",
+         "plugin": "coinsnap-paywall",
+         "pluginVersion": "<version>",
+         "language": "en_US"
+        },
+        "redirectUrl": "<permalink>",
+        "redirectAutomatically": true,
+        "referralCode": "D72896"
+       }
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "invoice_url": "https://pay.parity.test/i/<invoiceId>"
+       }
+      }
+     },
+     "cookies": [
+      {
+       "name": "coinsnap_paywall_token",
+       "value": "<token>",
+       "path": "/",
+       "domain": null,
+       "secure": true,
+       "httponly": true,
+       "samesite": "Lax",
+       "max_age": 2592000
+      }
+     ],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "pending",
+      "access_expires": null
+     },
+     "access": false
+    },
+    {
+     "action": "coinsnap_paywall_check_access",
+     "answer": "settled",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://<host>/api/v1/stores/<storeId>/invoices/<invoiceId>",
+       "header_names": [
+        "Accept",
+        "Content-Type",
+        "x-api-key"
+       ],
+       "body": null
+      }
+     ],
+     "response": {
+      "status": 200,
+      "body": {
+       "success": true,
+       "data": {
+        "paid": true,
+        "pending": false
+       }
+      }
+     },
+     "cookies": [],
+     "row": {
+      "columns": [
+       "invoice_id",
+       "paywall_id",
+       "post_id",
+       "token_hash",
+       "provider",
+       "amount",
+       "currency",
+       "duration_hours",
+       "status",
+       "created_at",
+       "paid_at",
+       "access_expires"
+      ],
+      "provider": "coinsnap",
+      "amount": "2.50",
+      "currency": "EUR",
+      "duration_hours": "24",
+      "status": "paid",
+      "access_expires": "<expires>"
+     },
+     "access": true
+    }
+   ]
+  }
+ ]
+}
