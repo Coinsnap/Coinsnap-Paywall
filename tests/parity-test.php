@@ -56,6 +56,17 @@
  * uploads folder must be writable by the user running wp-cli, and the site URL must be reachable from
  * where wp-cli runs.
  *
+ * THROWAWAY TEST SITES ONLY. Because it writes a file into wp-content/mu-plugins and posts into the
+ * site, the test refuses to run unless the site is marked as a throwaway test site: the environment
+ * variable COINSNAP_PAYWALL_TEST_SITE=1 (e.g. `docker run -e COINSNAP_PAYWALL_TEST_SITE=1 ... wp eval-file`)
+ * or define( 'COINSNAP_PAYWALL_TEST_SITE', true ) in that site's wp-config.php. It also runs only under
+ * wp-cli. The loader is created only if no file of that name exists (never overwritten), and the
+ * loader and the capture folder this run created are removed on every exit: normal end, a failed check
+ * (exit 1), a PHP error or exception, and Ctrl-C / SIGTERM where the pcntl extension is available. Where it
+ * is not (the official wordpress:cli image has no pcntl) and after SIGKILL, the loader removes itself and its
+ * capture folder on the first site request after PARITY_LOADER_TTL (one hour), and until then does nothing
+ * for a request without the run's random key.
+ *
  * Plugin settings are made in ONE place, parity_configure() below (in the site's request, through a
  * pre_option filter; nothing is written). Whether the visitor can read the post is asked in ONE place,
  * parity_has_access(). Nothing else in this file reads or writes options.
@@ -304,6 +315,9 @@ function parity_server_save(): void {
  * Comparison helpers (wp-cli side)
  * ---------------------------------------------------------------------------------------------- */
 
+/** Lifetime of the run's mu-plugin loader in seconds (a full run takes a few minutes). */
+const PARITY_LOADER_TTL = 3600;
+
 const PARITY_PATTERNS = array(
 	'orderId'   => 'paywall-[0-9]+-[0-9]+-[0-9a-f]{12}',
 	'invoiceId' => 'parity[A-Za-z0-9]{12}',
@@ -511,6 +525,16 @@ if ( defined( 'PARITY_SERVER_KEY' ) ) {
  * wp-cli side: the test
  * ---------------------------------------------------------------------------------------------- */
 
+// Only on a site marked as a throwaway test site, and only under wp-cli (see the header).
+$parity_opt_in = '1' === (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' )
+	|| ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE );
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! $parity_opt_in ) {
+	echo "FAIL refused: this test writes into wp-content/mu-plugins and creates posts. Run it only on a throwaway test site,\n"
+		. "     under wp-cli, with COINSNAP_PAYWALL_TEST_SITE=1 in the environment or define( 'COINSNAP_PAYWALL_TEST_SITE', true ) in wp-config.php.\n"
+		. "\n0 passed, 1 failed\n";
+	exit( 1 );
+}
+
 $GLOBALS['allowed_new_keys']     = $allowed_new_keys;
 $GLOBALS['p_fail']               = 0;
 $GLOBALS['p_pass']               = 0;
@@ -541,26 +565,62 @@ $upload                = wp_upload_dir( null, false );
 $GLOBALS['parity_dir'] = rtrim( (string) $upload['basedir'], '/' ) . '/parity-test-' . $GLOBALS['parity_key'];
 $loader                = rtrim( WPMU_PLUGIN_DIR, '/' ) . '/parity-test-loader-' . $GLOBALS['parity_key'] . '.php';
 $self                  = realpath( __FILE__ );
-register_shutdown_function( function () use ( $loader ) {
-	if ( is_file( $loader ) ) {
+// What this run created, and only that, is removed when the process ends, however it ends. The cleanup is
+// registered before anything is written, and it never touches a file it did not create.
+$GLOBALS['parity_created'] = array( 'loader' => false, 'dir' => false );
+function parity_cleanup(): void {
+	static $done = false;
+	if ( $done ) {
+		return;
+	}
+	$done   = true;
+	$loader = $GLOBALS['parity_loader'] ?? '';
+	if ( $GLOBALS['parity_created']['loader'] && '' !== $loader && is_file( $loader ) ) {
 		unlink( $loader );
 	}
-	foreach ( (array) glob( $GLOBALS['parity_dir'] . '/*' ) as $f ) {
-		unlink( $f );
-	}
-	if ( is_dir( $GLOBALS['parity_dir'] ) ) {
+	if ( $GLOBALS['parity_created']['dir'] && is_dir( $GLOBALS['parity_dir'] ) ) {
+		foreach ( (array) glob( $GLOBALS['parity_dir'] . '/*' ) as $f ) {
+			unlink( $f );
+		}
 		rmdir( $GLOBALS['parity_dir'] );
 	}
 	foreach ( $GLOBALS['parity_posts'] as $p ) {
 		wp_delete_post( $p, true );
 	}
-} );
-$ok = $self && wp_mkdir_p( $GLOBALS['parity_dir'] ) && wp_mkdir_p( WPMU_PLUGIN_DIR )
-	&& false !== file_put_contents( $loader, "<?php\n// Written by coinsnap-paywall tests/parity-test.php for one run and deleted at its end. Active only for that run's requests.\n"
-		. "if ( isset( \$_SERVER['HTTP_X_PARITY_KEY'] ) && hash_equals( " . var_export( $GLOBALS['parity_key'], true ) . ", (string) \$_SERVER['HTTP_X_PARITY_KEY'] ) ) {\n"
-		. "\tdefine( 'PARITY_SERVER_KEY', true );\n\tdefine( 'PARITY_SERVER_DIR', " . var_export( $GLOBALS['parity_dir'], true ) . " );\n"
-		. "\trequire " . var_export( $self, true ) . ";\n}\n" );
-p_ok( 'setup: capture loader written (wp-content/mu-plugins and uploads writable)', (bool) $ok, array( "loader $loader", 'folder ' . $GLOBALS['parity_dir'] ) );
+}
+$GLOBALS['parity_loader'] = $loader;
+register_shutdown_function( 'parity_cleanup' );
+if ( function_exists( 'pcntl_async_signals' ) && function_exists( 'pcntl_signal' ) && defined( 'SIGINT' ) && defined( 'SIGTERM' ) ) {
+	pcntl_async_signals( true );
+	foreach ( array( SIGINT, SIGTERM ) as $parity_signal ) {
+		pcntl_signal( $parity_signal, function () {
+			echo "\nINTERRUPTED: cleaning up\n";
+			exit( 130 ); // exit() runs parity_cleanup() through the shutdown function.
+		} );
+	}
+}
+$ok = false;
+if ( $self && ! file_exists( $GLOBALS['parity_dir'] ) && wp_mkdir_p( $GLOBALS['parity_dir'] ) ) {
+	$GLOBALS['parity_created']['dir'] = true;
+	$fh = wp_mkdir_p( WPMU_PLUGIN_DIR ) ? @fopen( $loader, 'x' ) : false; // 'x': fails if the file exists, never overwrites.
+	if ( false !== $fh ) {
+		$GLOBALS['parity_created']['loader'] = true;
+		// The loader removes itself (and its capture folder) on the first site request after PARITY_LOADER_TTL,
+		// so even a run killed without a chance to clean up (SIGKILL, or a signal without the pcntl extension)
+		// leaves nothing behind for long; until then it does nothing for a request without the run's key.
+		$ttl     = (int) getenv( 'PARITY_LOADER_TTL_SECONDS' ); // shorter only, for the test of this cleanup itself
+		$expires = time() + ( $ttl >= 5 && $ttl < PARITY_LOADER_TTL ? $ttl : PARITY_LOADER_TTL );
+		$ok = false !== fwrite( $fh, "<?php\n// Written by coinsnap-paywall tests/parity-test.php for one run and deleted at its end. Active only for that run's requests.\n"
+			. "if ( time() > $expires ) {\n"
+			. "\tforeach ( (array) glob( " . var_export( $GLOBALS['parity_dir'], true ) . " . '/*' ) as \$f ) { @unlink( \$f ); }\n"
+			. "\t@rmdir( " . var_export( $GLOBALS['parity_dir'], true ) . " );\n\t@unlink( __FILE__ );\n\treturn;\n}\n"
+			. "if ( isset( \$_SERVER['HTTP_X_PARITY_KEY'] ) && hash_equals( " . var_export( $GLOBALS['parity_key'], true ) . ", (string) \$_SERVER['HTTP_X_PARITY_KEY'] ) ) {\n"
+			. "\tdefine( 'PARITY_SERVER_KEY', true );\n\tdefine( 'PARITY_SERVER_DIR', " . var_export( $GLOBALS['parity_dir'], true ) . " );\n"
+			. "\trequire " . var_export( $self, true ) . ";\n}\n" );
+		fclose( $fh );
+	}
+}
+p_ok( 'setup: capture loader written as a new file (wp-content/mu-plugins and uploads writable, no file of that name before)', (bool) $ok, array( "loader $loader", 'folder ' . $GLOBALS['parity_dir'] ) );
 $probe = parity_http( 'GET', home_url( '/' ), array(), array( 'answer' => '' ) );
 p_ok( 'setup: the site answers and its request is captured', is_array( $probe ) && is_array( $probe['capture'] ), array( is_wp_error( $probe ) ? $probe->get_error_message() : 'no capture file: the loader did not run in the site request' ) );
 if ( $GLOBALS['p_fail'] ) {
