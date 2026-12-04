@@ -1,0 +1,6 @@
+/.git
+/.gitattributes
+/.distignore
+/tests
+/docker-evidence
+/.superpowers

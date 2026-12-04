@@ -26,7 +26,8 @@ class Coinsnap_Paywall_Scripts {
         }
         
         
-        if(filter_input(INPUT_GET,'page',FILTER_SANITIZE_FULL_SPECIAL_CHARS ) === 'coinsnap_paywall' || $post_type === 'paywall-shortcode'){
+        // The settings, transactions and logs pages use coinsnap-core's script (Coinsnap_Paywall_Admin::enqueue()).
+        if($post_type === 'paywall-shortcode'){
             wp_enqueue_script('coinsnap-paywall-admin-script', plugin_dir_url( __FILE__ ) . '../assets/js/admin.js', [ 'jquery' ], COINSNAP_PAYWALL_VERSION, true);
             wp_localize_script(
                 'coinsnap-paywall-admin-script',

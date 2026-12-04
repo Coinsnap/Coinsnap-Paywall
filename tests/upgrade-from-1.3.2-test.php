@@ -10,8 +10,12 @@
  * The API is faked with pre_http_request; nothing leaves the site.
  * It drops and recreates this plugin's tables and overwrites its settings: never run it on a real site.
  */
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined( 'ABSPATH' ) || PHP_SAPI !== 'cli' ) {
 	exit;
+}
+if ( '1' !== (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' ) && ! ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE ) ) {
+	echo "FAIL refused: throwaway test sites only (COINSNAP_PAYWALL_TEST_SITE=1)\n0 passed, 1 failed\n";
+	exit( 1 );
 }
 
 $GLOBALS['t_fail']     = 0;
@@ -66,7 +70,9 @@ coinsnap_paywall_maybe_upgrade();
 t_ok( 'invoice table exists after the update', $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) );
 t_ok( 'database version is this version\'s', $sec::DB_VERSION === get_option( 'coinsnap_paywall_db_version' ) );
 t_ok( 'the day for payments started before the update begins now', abs( (int) get_option( $sec::UPGRADED_AT ) - time() ) < 60 );
-t_ok( 'settings are unchanged', $options_before === get_option( 'coinsnap_paywall_options' ) );
+// The update renames 1.3.2's provider key to coinsnap-core's payment_provider; the values are the same.
+$s_after = \CoinsnapCore\Admin\SettingsPage::get_settings_for( coinsnap_paywall_core() );
+t_ok( 'settings are unchanged', $options_before['provider'] === $s_after['payment_provider'] && $options_before['coinsnap_api_key'] === $s_after['coinsnap_api_key'] && $options_before['coinsnap_store_id'] === $s_after['coinsnap_store_id'] && 3 === count( get_option( 'coinsnap_paywall_options' ) ) );
 t_ok( 'the old access table is left alone', 1 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$access}" ) );
 
 $_COOKIE = array( 'PHPSESSID' => 'oldsession1234567890' );

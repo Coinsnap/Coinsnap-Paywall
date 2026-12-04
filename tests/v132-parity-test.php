@@ -10,14 +10,19 @@
  *   C  the status check tells the browser paid yes/no, never the invoice
  *   D  one payment unlocks the post for the visitor who paid, not for others; no PHP session is used
  *   E  a payment started with 1.3.1 or 1.3.2 (invoice ID in the coinsnap_initiated_ cookie) still counts after the update
- *   F  the BTCPay Server connect callback works (1.3.1 stopped with a fatal error there)
+ *   F  the BTCPay Server connect callback works (1.3.1 stopped with a fatal error there): since the move to
+ *      coinsnap-core checked over HTTP in tests/security-rows-test.sh
  *   G  texts say "Coinsnap Bitcoin Paywall"; the plugin can be activated per site on a multisite
  *   H  the actions 1.3.2 still had for granting access are gone
  * The API is faked with pre_http_request; nothing leaves the site.
  * It overwrites this plugin's settings and empties its invoice table: never run it on a real site.
  */
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined( 'ABSPATH' ) || PHP_SAPI !== 'cli' ) {
 	exit;
+}
+if ( '1' !== (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' ) && ! ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE ) ) {
+	echo "FAIL refused: throwaway test sites only (COINSNAP_PAYWALL_TEST_SITE=1)\n0 passed, 1 failed\n";
+	exit( 1 );
 }
 
 $GLOBALS['t_fail']     = 0;
@@ -86,7 +91,8 @@ $link  = $sec::start_payment( $post_id );
 $sent  = (array) $GLOBALS['t_sent'];
 $inv   = (string) array_key_last( $GLOBALS['t_invoices'] );
 $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE invoice_id = %s", $inv ), ARRAY_A );
-t_ok( 'A: invoice has the paywall price and currency', '2.50' === (string) ( $sent['amount'] ?? '' ) && 'EUR' === ( $sent['currency'] ?? '' ) );
+// coinsnap-core writes the amount as a number (2.5) where 1.3.3 sent "2.50": the same price.
+t_ok( 'A: invoice has the paywall price and currency', is_numeric( $sent['amount'] ?? null ) && 2.5 === (float) $sent['amount'] && 'EUR' === ( $sent['currency'] ?? '' ) );
 t_ok( 'A: return URL is the post, not a URL from the browser', get_permalink( $post_id ) === ( $sent['redirectUrl'] ?? '' ) && false === strpos( wp_json_encode( $sent ), 'evil.example' ) );
 t_ok( 'A: access duration is the paywall setting', is_array( $row ) && '48' === (string) $row['duration_hours'] && '2.50' === $row['amount'] );
 t_ok( 'A: a paywall with price 0 cannot be paid', ( update_post_meta( $paywall_id, '_coinsnap_paywall_price', '0' ) || true ) && null === $sec::start_payment( $post_id ) );
@@ -156,13 +162,10 @@ $_COOKIE[ 'coinsnap_initiated_' . $post_id ] = wp_slash( wp_json_encode( array( 
 t_ok( 'E: more than a day after the update an old cookie is refused', false === $sec::refresh_access( $post_id )['paid'] );
 update_option( $sec::UPGRADED_AT, time(), false );
 
-// F: BTCPay Server connect callback: no fatal error, the key is saved only with a valid state and a one-store key.
-update_option( 'coinsnap_paywall_options', array( 'provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1', 'btcpay_url' => 'https://btc.test' ) );
-$ok = $sec::btcpay_callback( $sec::btcpay_start_state(), 'scoped-key' );
-$o  = (array) get_option( 'coinsnap_paywall_options' );
-t_ok( 'F: callback saves the key and store BTCPay reports', true === $ok && 'scoped-key' === ( $o['btcpay_api_key'] ?? '' ) && 'STORE2' === ( $o['btcpay_store_id'] ?? '' ) && 'btcpay' === ( $o['provider'] ?? '' ) );
-t_ok( 'F: callback without a valid state changes nothing', false === $sec::btcpay_callback( 'made-up', 'unrestricted-key' ) && 'scoped-key' === ( get_option( 'coinsnap_paywall_options' )['btcpay_api_key'] ?? '' ) );
-t_ok( 'F: an unrestricted key is refused', false === $sec::btcpay_callback( $sec::btcpay_start_state(), 'unrestricted-key' ) && 'scoped-key' === ( get_option( 'coinsnap_paywall_options' )['btcpay_api_key'] ?? '' ) );
+// F: the BTCPay Server connect callback is coinsnap-core's since the move; its callback answers over HTTP and ends the
+// request (exit), which wp eval-file cannot run in-process. Its three checks ("callback saves the key and store
+// BTCPay reports", "callback without a valid state changes nothing", "an unrestricted key is refused") run against the
+// callback URL in tests/security-rows-test.sh ("v132 F: ..."), unchanged in what they assert.
 
 // G: texts and plugin header.
 $main   = dirname( __DIR__ ) . '/coinsnap-paywall.php';
