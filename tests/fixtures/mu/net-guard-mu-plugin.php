@@ -1,4 +1,5 @@
 <?php
+defined( 'ABSPATH' ) || exit;
 // Test-only (copy into wp-content/mu-plugins of a THROWAWAY site, next to the fakes).
 // 1) Records every outgoing HTTP request as [method, host, path, sha1 of the key header, sha1 of the body's
 //    "url" field] in option e2e_http_log (priority 0, returns $pre unchanged). Key values are never stored.

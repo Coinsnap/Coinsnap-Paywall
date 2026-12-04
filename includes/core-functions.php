@@ -19,7 +19,8 @@ if ( ! function_exists( 'coinsnap_paywall_core' ) ) {
 	 *
 	 * option_key is the option 1.3.3 used (its keys provider/btcpay_url are renamed once by the update, see
 	 * Coinsnap_Paywall_Upgrade). The menu slug and the BTCPay callback endpoint are the names 1.3.3 used, so
-	 * bookmarks and an authorization started before the update keep working.
+	 * bookmarks keep working. A BTCPay authorization started with 1.3.3 and finished after the update is not accepted
+	 * (core issues its own one-time state): the admin lands on the settings page and clicks again.
 	 */
 	function coinsnap_paywall_core(): \CoinsnapCore\PluginInstance {
 		static $core = null;

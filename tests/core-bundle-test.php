@@ -12,6 +12,9 @@
  * directory and checks that the result is byte-identical to the committed copy (needs network and
  * Composer; set COMPOSER_BIN to use another binary than "composer").
  */
+if ( PHP_SAPI !== 'cli' ) {
+	exit; // a test: command line only
+}
 
 $GLOBALS['t_pass'] = 0;
 $GLOBALS['t_fail'] = 0;

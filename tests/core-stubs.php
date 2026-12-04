@@ -10,6 +10,9 @@
  * Legacy mode: a test that sets $GLOBALS['stub_legacy_core'] = true before requiring this file gets the situation
  * of a site where another plugin loaded coinsnap-core 1.0.0 and used one of its classes first (core then runs 1.0.0).
  */
+if ( PHP_SAPI !== 'cli' ) {
+	exit; // a test: command line only
+}
 // phpcs:ignoreFile -- test stubs.
 
 if ( ! defined( 'ABSPATH' ) ) {

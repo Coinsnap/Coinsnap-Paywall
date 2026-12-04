@@ -10,7 +10,7 @@
  * THROWAWAY TEST SITES ONLY: it overwrites this plugin's settings and webhook record and adds rows. It refuses to run
  * unless COINSNAP_PAYWALL_TEST_SITE=1 is in the environment or the constant is defined in wp-config.php.
  */
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined( 'ABSPATH' ) || PHP_SAPI !== 'cli' ) {
 	exit;
 }
 if ( '1' !== (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' ) && ! ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE ) ) {
@@ -151,6 +151,20 @@ t_ok( 'expiry unchanged by the browser check', $expires === t_row( $inv )['acces
 sleep( 1 );
 t_ok( 'webhook replayed: 200, expiry unchanged (access not extended)', 200 === t_webhook( 'coinsnap', $inv ) && $expires === t_row( $inv )['access_expires'] );
 
+// 1b. Act once in the database: two confirmations that both read the row while it was still pending (a webhook and
+// the browser at the same moment) give one 'access granted'; the second changes nothing (the conditional UPDATE).
+t_visitor();
+list( $inv_s ) = t_start( $post_id );
+$stale = t_row( $inv_s );
+$GLOBALS['t_invoices'][ $inv_s ]['status'] = 'Settled';
+$n_granted = substr_count( t_log(), 'access granted invoice=' . $inv_s );
+$first     = $sec::confirm_invoice( $stale );
+$after1    = t_row( $inv_s );
+sleep( 1 );
+$second = $sec::confirm_invoice( $stale ); // the same stale, pending copy of the row
+$after2 = t_row( $inv_s );
+t_ok( 'two confirmations of one stale pending row: paid once; paid_at and access_expires unchanged by the second; one "access granted" line', 'paid' === $first && 'paid' === $after1['status'] && $after1['paid_at'] === $after2['paid_at'] && $after1['access_expires'] === $after2['access_expires'] && 1 === substr_count( t_log(), 'access granted invoice=' . $inv_s ) - $n_granted, wp_json_encode( array( $first, $second, $after1['paid_at'], $after2['paid_at'] ) ) );
+
 // 2. A second visitor and a third party never get A's access.
 t_visitor();
 t_ok( 'a visitor without A\'s token has no access after the webhook', ! $sec::has_access( $post_id ) && false === $sec::refresh_access( $post_id )['paid'] );
@@ -205,7 +219,27 @@ t_ok( "signed 'Settled' webhook for an invoice the API says is New: 200 ($c), ro
 $GLOBALS['t_invoices'][ $inv_e ]['status'] = 'Settled';
 delete_option( 'coinsnap_core_inv_' . md5( 'coinsnap_paywall_options|' . $inv_e ) );
 t_webhook( 'coinsnap', $inv_e );
-t_ok( 'Settled in full but core has no amount record (outside its grace day): not paid', 'paid' !== t_row( $inv_e )['status'] );
+t_ok( 'Settled in full but core has no amount record (outside its grace day): not paid, row left pending (not closed), logged', 'pending' === t_row( $inv_e )['status'] && false !== strpos( t_log(), 'refused by core (amount record or payment row missing, or another amount field): left pending invoice=' . $inv_e ) );
+\CoinsnapCore\Webhook\InvoiceCheck::record( $core, $inv_e, '2.50', 'EUR' );
+t_ok( 'the amount record back: the next webhook records the payment', 200 === t_webhook( 'coinsnap', $inv_e ) && 'paid' === t_row( $inv_e )['status'] );
+// SATS paywall on Coinsnap: the plugin's own check accepts `amount` (what 1.3.3 read) or `invoiceAmount`; core reads
+// only invoiceAmount (fallback fiatAmount). If real Coinsnap put the sats only in `amount`, core would refuse: the row
+// stays pending and the log says why (not closed for good). With invoiceAmount = the sats both pass.
+$pw_s = wp_insert_post( array( 'post_type' => 'paywall-shortcode', 'post_status' => 'publish', 'post_title' => 'Sats wall' ) );
+update_post_meta( $pw_s, '_coinsnap_paywall_currency', 'SATS' );
+update_post_meta( $pw_s, '_coinsnap_paywall_price', '2100' );
+update_post_meta( $pw_s, '_coinsnap_paywall_duration', '24' );
+$post_s = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Sats post', 'post_content' => "Teaser [paywall_payment id=\"$pw_s\"] Paid part" ) );
+t_visitor();
+list( $inv_h, $token_h ) = t_start( $post_s );
+$GLOBALS['t_invoices'][ $inv_h ] = array_merge( $GLOBALS['t_invoices'][ $inv_h ], array( 'status' => 'Settled', 'amount' => 2100, 'invoiceAmount' => null, 'fiatAmount' => null ) );
+t_webhook( 'coinsnap', $inv_h );
+t_ok( 'SATS, sats only in `amount`: plugin check passes, core refuses: row left pending, logged, no access', 'pending' === t_row( $inv_h )['status'] && false !== strpos( t_log(), 'left pending invoice=' . $inv_h ) && ! $sec::has_access( $post_s ) );
+$GLOBALS['t_invoices'][ $inv_h ]['invoiceAmount'] = 2100;
+t_visitor( $token_h );
+t_ok( 'SATS, invoiceAmount = the sats (as Coinsnap documents it): paid, the visitor reads the post', 200 === t_webhook( 'coinsnap', $inv_h ) && 'paid' === t_row( $inv_h )['status'] && $sec::has_access( $post_s ) );
+wp_delete_post( $post_s, true );
+wp_delete_post( $pw_s, true );
 // Inside core's grace day after an update core accepts an invoice without amount record whatever its amount: the
 // plugin's own check against its row still refuses a wrong amount.
 update_option( 'coinsnap_core_records_since', time() - 60 );

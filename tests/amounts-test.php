@@ -126,6 +126,12 @@ $ok( ! Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'a
 $ok( Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'additionalStatus' => 'None', 'currency' => 'EUR', 'amount' => '2.5' ), '2.50', 'EUR', true ), 'invoice_pays: BTCPay reads amount' );
 $ok( ! Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Expired' ) + $inv, '2.50', 'EUR', false ), 'invoice_pays: only Settled' );
 $ok( Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'SATS', 'invoiceAmount' => 1000 ), '1000', 'SATS', false ), 'invoice_pays: 1000 SATS' );
+// Coinsnap SATS: either documented field holding the recorded sats exactly is accepted (1.3.3 read `amount`).
+$ok( Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'SATS', 'amount' => 1000 ), '1000', 'SATS', false ), 'invoice_pays: Coinsnap SATS, only `amount` holds the sats: accepted' );
+$ok( Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'SATS', 'amount' => 1000, 'invoiceAmount' => 0.00001 ), '1000', 'SATS', false ), 'invoice_pays: Coinsnap SATS, `invoiceAmount` in BTC but `amount` the sats: accepted' );
+$ok( Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'SATS', 'amount' => 5, 'invoiceAmount' => '1000' ), '1000', 'SATS', false ), 'invoice_pays: Coinsnap SATS, only `invoiceAmount` holds the sats: accepted' );
+$ok( ! Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'SATS', 'amount' => 999, 'invoiceAmount' => 1001 ), '1000', 'SATS', false ), 'invoice_pays: Coinsnap SATS, neither field exactly 1000: refused' );
+$ok( ! Coinsnap_Paywall_Security::invoice_pays( array( 'status' => 'Settled', 'currency' => 'EUR', 'amount' => 1000, 'invoiceAmount' => 1000 ), '1000', 'SATS', false ), 'invoice_pays: Coinsnap SATS row, invoice in EUR: refused' );
 
 // What reaches each provider.
 $cases = array(
@@ -154,7 +160,8 @@ foreach ( $cases as $c ) {
 	$ok( 'Coinsnap Bitcoin Paywall' === ( $m['type'] ?? '' ) && (string) $pw === ( $m['paywallId'] ?? '' ) && (string) $post === ( $m['postId'] ?? '' ), "$label: metadata type, paywallId, postId as 1.3.3" );
 	$ok( 1 === preg_match( '/^paywall-' . $pw . '-' . $post . '-[0-9a-f]{12}$/', (string) ( $m['orderId'] ?? '' ) ), "$label: metadata.orderId paywall-<paywall>-<post>-<12 hex>" );
 	$ok( ! array_key_exists( 'form_id', $m ) && ! array_key_exists( 'orderNumber', $m ) && ! isset( $m['buyerEmail'] ) && ! isset( $m['buyerName'] ) && ! isset( $m['customerName'] ) && ! isset( $body['buyerEmail'] ), "$label: no core-added form_id/orderNumber, no buyer data", json_encode( array_keys( $m ) ) );
-	$ok( 1 === count( $m['lineItems'] ?? array() ) && $price === ( 'BTC' === $cur ? '1.0E-5' : $price ) && $cur === ( $m['lineItems'][0]['currency'] ?? '' ), "$label: lineItems describe the paywall's own price and currency" );
+	$li_price = Coinsnap_Paywall_Security::normalize_amount( $price, $cur );
+	$ok( 1 === count( $m['lineItems'] ?? array() ) && $li_price === ( $m['lineItems'][0]['price'] ?? null ) && $li_price === ( $m['lineItems'][0]['total'] ?? null ) && $cur === ( $m['lineItems'][0]['currency'] ?? '' ), "$label: lineItems describe the paywall's own price ($li_price) and currency ($cur)" );
 	$ok( false === strpos( $req['raw'], 'amounts-key' ), "$label: no API key in the body" );
 	if ( 'coinsnap' === $prov ) {
 		$ok( ( $m['orderId'] ?? '' ) === ( $body['orderId'] ?? null ), "$label: top-level orderId = metadata.orderId" );

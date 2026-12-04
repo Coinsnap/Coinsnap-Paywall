@@ -74,8 +74,8 @@
  *
  * Another recording can be compared with PARITY_FIXTURE=/path/to/file.json.
  */
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
+if ( ! defined( 'ABSPATH' ) || ( PHP_SAPI !== 'cli' && ! defined( 'PARITY_SERVER_KEY' ) ) ) {
+	exit; // wp-cli, or a request of this run's own loader (see the header)
 }
 
 /*
@@ -144,7 +144,8 @@ function parity_has_access( int $post_id ): bool {
  * Started empty (1.3.3); every entry is a difference listed in the pull request that moved the plugin to coinsnap-core.
  */
 $allowed_new_keys = array(
-	'body.checkout' => 'coinsnap-core sends Coinsnap checkout.defaultPaymentMethod = LightningNetwork (Coinsnap requests only; BTCPay already had checkout)',
+	// An entry is a reason, or array( reason, the exact value allowed, the provider it is allowed for ).
+	'body.checkout' => array( 'coinsnap-core sends Coinsnap checkout.defaultPaymentMethod = LightningNetwork (BTCPay already had checkout)', array( 'defaultPaymentMethod' => 'LightningNetwork' ), 'coinsnap' ),
 );
 
 /*
@@ -165,7 +166,10 @@ $allowed_new_keys = array(
  *    GET /api/stores/{id}/invoices/{id} after the v1 path answered an error, an unknown invoice or nothing; the result
  *    is the same (pending on an error, closed for an unknown invoice).
  */
-$accepted_numeric         = array( 'body.amount' => 'core writes the amount as a number (Coinsnap) or as (string) of a number (BTCPay)' );
+$accepted_numeric         = array(
+	'coinsnap' => array( 'body.amount' => 'core writes the Coinsnap amount as a JSON number' ),
+	'btcpay'   => array( 'body.amount' => 'core writes the BTCPay amount as (string) of a number ("2.5" for "2.50")' ),
+);
 $accepted_btc_in_sats     = 'core has no fractional BTC: a BTC price is invoiced as the same amount in SATS';
 $accepted_missing         = array( 'btcpay' => array( 'body.orderId' => 'BTCPay Greenfield has no top-level orderId; metadata.orderId carries it' ) );
 $accepted_missing_headers = array( 'btcpay' => array( 'accept' => 'core sends no Accept header to BTCPay Server' ) );
@@ -447,11 +451,12 @@ function p_diff( $before, $after, string $path, string $allow_prefix, array &$bi
 	$tb  = p_type( $before );
 	$ta  = p_type( $after );
 	$rel = $allow_prefix . preg_replace( '/^(?:steps\.\d+\.requests\.\d+\.body|steps\.\d+\.response\.body)\.?/', '', $path );
-	if ( isset( $GLOBALS['accepted_numeric'][ $rel ] ) && ( is_string( $before ) || is_int( $before ) || is_float( $before ) ) && ( is_string( $after ) || is_int( $after ) || is_float( $after ) )
+	$num_rule = $GLOBALS['accepted_numeric'][ $GLOBALS['parity_provider'] ][ $rel ] ?? null;
+	if ( null !== $num_rule && ( is_string( $before ) || is_int( $before ) || is_float( $before ) ) && ( is_string( $after ) || is_int( $after ) || is_float( $after ) )
 		&& is_numeric( $before ) && is_numeric( $after ) ) {
 		if ( (float) $before === (float) $after ) {
 			if ( p_json( $before ) !== p_json( $after ) ) {
-				echo "INFO accepted: $path " . p_json( $before ) . ' now ' . p_json( $after ) . " ($rel): {$GLOBALS['accepted_numeric'][ $rel ]}\n";
+				echo "INFO accepted: $path " . p_json( $before ) . ' now ' . p_json( $after ) . " ($rel): $num_rule\n";
 			}
 		} else {
 			$out[] = "$path: value changed from " . p_json( $before ) . ' to ' . p_json( $after );
@@ -484,8 +489,11 @@ function p_diff( $before, $after, string $path, string $allow_prefix, array &$bi
 				continue;
 			}
 			$allow = $allow_prefix . preg_replace( '/^(?:steps\.\d+\.requests\.\d+\.body|steps\.\d+\.response\.body)\.?/', '', "$path.$k" );
-			if ( isset( $GLOBALS['allowed_new_keys'][ $allow ] ) ) {
-				echo "INFO new key $path.$k allowed ($allow): {$GLOBALS['allowed_new_keys'][ $allow ]}\n";
+			$rule = $GLOBALS['allowed_new_keys'][ $allow ] ?? null;
+			if ( is_array( $rule ) && ( $rule[2] !== $GLOBALS['parity_provider'] || $rule[1] !== $v ) ) {
+				$out[] = "$path.$k: new key allowed only as " . p_json( $rule[1] ) . " for {$rule[2]}, now " . p_json( $v ) . " ({$GLOBALS['parity_provider']})";
+			} elseif ( null !== $rule ) {
+				echo "INFO new key $path.$k allowed ($allow): " . ( is_array( $rule ) ? $rule[0] : $rule ) . "\n";
 			} else {
 				$out[] = "$path.$k: new key, not in the allow-list as '$allow' (now " . p_json( $v ) . ')';
 			}

@@ -78,6 +78,28 @@ class Coinsnap_Paywall_Admin {
 		}
 		SettingsPage::register_for( coinsnap_paywall_core() );
 		self::maybe_connect_webhook_once();
+		self::maybe_purge_records();
+	}
+
+	/**
+	 * Core removes old amount records only inside Registrar::ensure(), which this plugin runs on admin actions only.
+	 * So once a day, on an administrator's admin page, the same clean-up (same transient as core's, so it runs at most
+	 * once a day either way). Bounded work per run (core: at most 1000 index entries).
+	 */
+	private static function maybe_purge_records(): void {
+		if ( wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$key = 'coinsnap_paywall_inv_purged';
+		if ( false !== get_transient( $key ) ) {
+			return;
+		}
+		set_transient( $key, 1, DAY_IN_SECONDS );
+		try {
+			\CoinsnapCore\Webhook\InvoiceCheck::purge( coinsnap_paywall_core() );
+		} catch ( \Throwable $e ) {
+			unset( $e ); // Old records stay until the next day.
+		}
 	}
 
 	/**

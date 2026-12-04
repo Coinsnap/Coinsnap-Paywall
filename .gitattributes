@@ -1,0 +1,5 @@
+/tests export-ignore
+/docker-evidence export-ignore
+/.superpowers export-ignore
+/.gitattributes export-ignore
+/.distignore export-ignore

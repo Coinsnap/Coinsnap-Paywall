@@ -84,14 +84,21 @@ class Coinsnap_Paywall_Security {
 
 	/**
 	 * On every request (plugins_loaded): bring the database to this version. Plugin updates don't run the
-	 * activation hook. The coinsnap-core part (Coinsnap_Paywall_Upgrade) runs only with a usable core and sets
-	 * the version when it is done; until then it continues on the next request.
+	 * activation hook. The own table is created once (version 3); the coinsnap-core part (Coinsnap_Paywall_Upgrade)
+	 * runs only with a usable core, does its one-time steps once and then writes amount records in batches, and sets
+	 * version 4 when it is done.
 	 */
 	public static function maybe_install(): void {
-		if ( get_option( self::DB_OPTION ) === self::DB_VERSION ) {
+		$version = (string) get_option( self::DB_OPTION, '' );
+		if ( $version === self::DB_VERSION ) {
 			return;
 		}
-		self::install();
+		// The plugin's own table, once per version (also while another plugin's old core runs): version 3.
+		if ( '' === $version || version_compare( $version, '3', '<' ) ) {
+			self::install();
+			update_option( self::DB_OPTION, '3' );
+		}
+		// The coinsnap-core part, only with a usable core; it remembers how far it got (Coinsnap_Paywall_Upgrade).
 		if ( coinsnap_paywall_core_ok() && Coinsnap_Paywall_Upgrade::run() ) {
 			update_option( self::DB_OPTION, self::DB_VERSION );
 		}
@@ -244,6 +251,18 @@ class Coinsnap_Paywall_Security {
 			return false;
 		}
 		if ( strtoupper( (string) ( $invoice['currency'] ?? '' ) ) !== strtoupper( $currency ) ) {
+			return false;
+		}
+		if ( ! $isBtcpay && 'SATS' === strtoupper( $currency ) ) {
+			// Coinsnap SATS invoice: `amount` is the amount in sats (what 1.3.3 read) and `invoiceAmount` the amount in
+			// the invoice currency, i.e. also sats. Either one equal to the recorded sats, exactly, is accepted, so this
+			// check is never stricter than 1.3.3 on which field holds the sats. (Core's own check must pass as well.)
+			foreach ( [ 'invoiceAmount', 'amount' ] as $field ) {
+				$v = $invoice[ $field ] ?? null;
+				if ( ( is_int( $v ) || is_float( $v ) || ( is_string( $v ) && is_numeric( $v ) ) ) && (float) $v === (float) $expected ) {
+					return true;
+				}
+			}
 			return false;
 		}
 		$value = $isBtcpay ? ( $invoice['amount'] ?? '' ) : ( $invoice['invoiceAmount'] ?? ( $invoice['fiatAmount'] ?? '' ) );
@@ -531,9 +550,17 @@ class Coinsnap_Paywall_Security {
 		}
 		// Core: Settled, not Marked, created here, amount and currency as recorded at creation. Plugin: the same
 		// against its own row. Both must say paid.
-		if ( ! empty( $status['paid'] ) && self::invoice_pays( $invoice, (string) $row['amount'], (string) $row['currency'], $row['provider'] === 'btcpay' ) ) {
+		$pays = self::invoice_pays( $invoice, (string) $row['amount'], (string) $row['currency'], $row['provider'] === 'btcpay' );
+		if ( ! empty( $status['paid'] ) && $pays ) {
 			self::mark_paid_once( $invoiceId, (int) $row['duration_hours'] );
 			return 'paid';
+		}
+		if ( $pays ) {
+			// Paid in full by the plugin's own check, but core says no: its amount record or payment row is missing
+			// (e.g. an update still writing records), or core reads another amount field. Not granted, and not closed
+			// for good either: the row stays pending and is asked again; the admin sees why in the log.
+			self::log( 'error', 'paid per the plugin, refused by core (amount record or payment row missing, or another amount field): left pending', $invoiceId );
+			return 'pending';
 		}
 		$state = (string) ( $invoice['status'] ?? '' );
 		if ( $state === 'Settled' ) {

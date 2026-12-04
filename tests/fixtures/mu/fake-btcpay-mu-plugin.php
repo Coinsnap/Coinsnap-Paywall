@@ -1,4 +1,5 @@
 <?php
+defined( 'ABSPATH' ) || exit;
 // Test-only fake of BTCPay Server at https://btcpay.fake.test (copy into wp-content/mu-plugins of a THROWAWAY site).
 // Store BTCSTORE1. Keys and their permissions: option fake_btcpay_keys [ key => [ permissions ] ]; by default
 //   BTCKEY_fake5678     the four store permissions core asks for (BTCSTORE1)

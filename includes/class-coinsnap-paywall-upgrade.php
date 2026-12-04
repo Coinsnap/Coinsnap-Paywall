@@ -29,10 +29,14 @@ class Coinsnap_Paywall_Upgrade {
 
 	/** @return bool true when every step is done. */
 	public static function run(): bool {
-		self::settings();
-		PaymentTable::activate( coinsnap_paywall_core() );
-		if ( ! self::copy_rows() ) {
-			return false;
+		// Steps 1 and 2 once: the cursor option exists from then on ('' = start of step 3) until the end.
+		if ( false === get_option( self::CURSOR ) ) {
+			self::settings();
+			PaymentTable::activate( coinsnap_paywall_core() );
+			if ( ! self::copy_rows() ) {
+				return false;
+			}
+			update_option( self::CURSOR, '', false );
 		}
 		if ( ! self::record_open_invoices() ) {
 			return false;

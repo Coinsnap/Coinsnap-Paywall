@@ -12,7 +12,7 @@
  * THROWAWAY TEST SITES ONLY: it drops and recreates this plugin's tables and overwrites its settings. It refuses to run
  * unless COINSNAP_PAYWALL_TEST_SITE=1 is in the environment or the constant is defined in wp-config.php.
  */
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined( 'ABSPATH' ) || PHP_SAPI !== 'cli' ) {
 	exit;
 }
 if ( '1' !== (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' ) && ! ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE ) ) {

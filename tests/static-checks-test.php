@@ -7,6 +7,9 @@
  * metadata rows of the parity ledger (13.1, 14.12, 14.14, 14.15, 6.12), over the plugin's own files: the main file,
  * includes/, assets/js/, uninstall.php if present; never vendor/ or tests/.
  */
+if ( PHP_SAPI !== 'cli' ) {
+	exit; // a test: command line only
+}
 
 $GLOBALS['t_pass'] = 0;
 $GLOBALS['t_fail'] = 0;

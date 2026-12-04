@@ -8,8 +8,12 @@
  * access once. The API is faked with pre_http_request; nothing leaves the site.
  * It overwrites this plugin's settings: never run it on a real site.
  */
-if ( ! defined( 'ABSPATH' ) ) {
+if ( ! defined( 'ABSPATH' ) || PHP_SAPI !== 'cli' ) {
 	exit;
+}
+if ( '1' !== (string) getenv( 'COINSNAP_PAYWALL_TEST_SITE' ) && ! ( defined( 'COINSNAP_PAYWALL_TEST_SITE' ) && true === COINSNAP_PAYWALL_TEST_SITE ) ) {
+	echo "FAIL refused: throwaway test sites only (COINSNAP_PAYWALL_TEST_SITE=1)\n0 passed, 1 failed\n";
+	exit( 1 );
 }
 
 $GLOBALS['t_fail']     = 0;
