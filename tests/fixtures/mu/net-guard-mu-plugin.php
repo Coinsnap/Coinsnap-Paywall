@@ -17,7 +17,7 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 			$key = sha1( preg_replace( '/^token /', '', (string) $v ) );
 		}
 	}
-	$body  = json_decode( (string) ( $args['body'] ?? '' ), true );
+	$body  = is_array( $args['body'] ?? null ) ? $args['body'] : json_decode( (string) ( $args['body'] ?? '' ), true );
 	$log   = (array) get_option( 'e2e_http_log', array() );
 	$log[] = array( strtoupper( (string) ( $args['method'] ?? 'GET' ) ), (string) wp_parse_url( $url, PHP_URL_HOST ), (string) wp_parse_url( $url, PHP_URL_PATH ), $key, is_array( $body ) && isset( $body['url'] ) && is_string( $body['url'] ) ? $body['url'] : '' );
 	update_option( 'e2e_http_log', $log, false );

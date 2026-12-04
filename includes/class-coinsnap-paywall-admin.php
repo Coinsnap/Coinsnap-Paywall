@@ -169,9 +169,9 @@ class Coinsnap_Paywall_Admin {
 		add_submenu_page( 'coinsnap_paywall', __( 'Paywall Shortcodes', 'coinsnap-paywall' ), __( 'Paywall Shortcodes', 'coinsnap-paywall' ), 'manage_options', 'edit.php?post_type=paywall-shortcode' );
 		add_submenu_page( 'coinsnap_paywall', __( 'Transactions', 'coinsnap-paywall' ), __( 'Transactions', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-transactions', [ __CLASS__, 'transactions_page' ] );
 		add_submenu_page( 'coinsnap_paywall', __( 'Logs', 'coinsnap-paywall' ), __( 'Logs', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-logs', [ __CLASS__, 'logs_page' ] );
-		// Where core sends the admin after BTCPay's key page: the same settings screen, not shown in the menu.
-		add_submenu_page( 'coinsnap_paywall', __( 'Settings', 'coinsnap-paywall' ), __( 'Settings', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-settings', [ __CLASS__, 'settings_page' ] );
-		remove_submenu_page( 'coinsnap_paywall', 'coinsnap_paywall-settings' );
+		// Where core sends the admin after BTCPay's key page (admin.php?page=coinsnap_paywall-settings): the same settings
+		// screen, registered under options.php so it is reachable but not shown in the menu.
+		add_submenu_page( 'options.php', __( 'Settings', 'coinsnap-paywall' ), __( 'Settings', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-settings', [ __CLASS__, 'settings_page' ] );
 	}
 
 	public static function settings_page(): void {
