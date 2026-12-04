@@ -62,11 +62,11 @@ update_post_meta( $paywall_id, '_coinsnap_paywall_duration', '48' );
 $post_id = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Alice\'s guide', 'post_content' => "Teaser [paywall_payment id=$paywall_id] Paid part" ) );
 
 foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
-	update_option( 'coinsnap_paywall_options', array(
-		'provider'          => $provider,
+	update_option( 'coinsnap_paywall_options', array( // coinsnap-core's key names (1.3.3: provider, btcpay_url)
+		'payment_provider'  => $provider,
 		'coinsnap_api_key'  => 'test-key',
 		'coinsnap_store_id' => 'STORE1',
-		'btcpay_url'        => 'https://btc.test',
+		'btcpay_host'       => 'https://btc.test',
 		'btcpay_api_key'    => 'test-key',
 		'btcpay_store_id'   => 'STORE2',
 	) );
@@ -79,7 +79,10 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	$inv  = (string) array_key_last( $GLOBALS['t_invoices'] );
 	$row  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE invoice_id = %s", $inv ), ARRAY_A );
 	t_ok( "$provider: invoice created and recorded", is_string( $link ) && false !== strpos( $link, $inv ) && $row && 'pending' === $row['status'] && $provider === $row['provider'] );
-	t_ok( "$provider: orderId top level and in metadata", 1 === preg_match( "/^paywall-$paywall_id-$post_id-[0-9a-f]{12}$/", (string) ( $sent['orderId'] ?? '' ) ) && ( $m['orderId'] ?? '' ) === $sent['orderId'] );
+	// Since coinsnap-core, BTCPay gets the order ID in metadata.orderId only (Greenfield has no top-level orderId);
+	// Coinsnap gets it at the top level and in metadata, as before.
+	$top = 'btcpay' === $provider ? (string) ( $m['orderId'] ?? '' ) : (string) ( $sent['orderId'] ?? '' );
+	t_ok( "$provider: orderId top level and in metadata", 1 === preg_match( "/^paywall-$paywall_id-$post_id-[0-9a-f]{12}$/", $top ) && ( $m['orderId'] ?? '' ) === $top && ( 'btcpay' !== $provider || ! isset( $sent['orderId'] ) ) );
 	t_ok( "$provider: matching keys unchanged", 'Coinsnap Bitcoin Paywall' === ( $m['type'] ?? '' ) && (string) $paywall_id === ( $m['paywallId'] ?? null ) && (string) $post_id === ( $m['postId'] ?? null ) );
 	t_ok( "$provider: item fields", 'Access to: Alice\'s guide' === ( $m['itemDesc'] ?? '' ) && "paywall-$paywall_id" === ( $m['itemCode'] ?? '' )
 		&& 'Alice\'s guide' === ( $m['postTitle'] ?? '' ) && 'Members\' wall' === ( $m['paywallTitle'] ?? '' )
@@ -89,7 +92,8 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	t_ok( "$provider: platform fields", 'wordpress' === ( $m['platform'] ?? '' ) && COINSNAP_PAYWALL_VERSION === ( $m['pluginVersion'] ?? '' ) && '' !== ( $m['language'] ?? '' ) );
 	t_ok( "$provider: no personal data, no empty values, no secrets", ! isset( $m['buyerEmail'] ) && ! isset( $m['buyerName'] ) && ! isset( $sent['buyerEmail'] )
 		&& array() === array_filter( $m, function ( $v ) { return '' === $v || null === $v; } ) && false === strpos( wp_json_encode( $sent ), 'test-key' ) );
-	t_ok( "$provider: amount and currency unchanged", '2.50' === (string) ( $sent['amount'] ?? '' ) && 'EUR' === ( $sent['currency'] ?? '' ) );
+	// coinsnap-core writes the amount as a number (Coinsnap: 2.5) or as (string) of it (BTCPay: "2.5"); 1.3.3 sent "2.50".
+	t_ok( "$provider: amount and currency unchanged", is_numeric( $sent['amount'] ?? null ) && 2.5 === (float) $sent['amount'] && 'EUR' === ( $sent['currency'] ?? '' ) );
 
 	// The visitor's status check matches the stored row by invoice ID, paywallId and postId.
 	t_ok( "$provider: no access before payment", false === Coinsnap_Paywall_Security::refresh_access( $post_id )['paid'] );

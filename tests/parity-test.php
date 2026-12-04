@@ -22,7 +22,8 @@
  *     string, number stays number, list stays list, bool stays bool. An int and a float compare equal
  *     when their values are equal (48 == 48.0); a numeric string never equals a number ("2.50" != 2.5);
  *   - a recorded key is missing from a provider request body or a browser JSON, or a key appears that
- *     is neither recorded nor in $allowed_new_keys (which starts empty);
+ *     is neither recorded nor in $allowed_new_keys; the differences of the move to coinsnap-core are a named
+ *     list below ("THE OTHER ACCEPTED DIFFERENCES"), each printed as INFO when used;
  *   - a recorded header NAME is not sent (case-insensitive; an extra header name is INFO only; header
  *     values are never recorded or printed);
  *   - the method or URL path differs, or the number of provider requests differs: no request where one
@@ -97,11 +98,12 @@ const PARITY_PAID_MARKER = 'PARITYPAIDPARTMARKER';
  */
 function parity_configure( string $provider ): void {
 	$c = PARITY_CREDENTIALS;
+	// coinsnap-core's names (the update renamed 1.3.3's provider -> payment_provider, btcpay_url -> btcpay_host).
 	$GLOBALS['parity_settings'] = array(
-		'provider'          => $provider,
+		'payment_provider'  => $provider,
 		'coinsnap_store_id' => $c['coinsnap']['store_id'],
 		'coinsnap_api_key'  => $c['coinsnap']['api_key'],
-		'btcpay_url'        => 'https://' . $c['btcpay']['host'],
+		'btcpay_host'       => 'https://' . $c['btcpay']['host'],
 		'btcpay_store_id'   => $c['btcpay']['store_id'],
 		'btcpay_api_key'    => $c['btcpay']['api_key'],
 	);
@@ -139,9 +141,43 @@ function parity_has_access( int $post_id ): bool {
  * Keys that may be new after the migration: 'path' => 'one-line reason'. Paths: 'body.<dotted path>'
  * for any provider request body (e.g. 'body.metadata.someKey'), 'response.<dotted path>' for the JSON
  * returned to the browser (e.g. 'response.data.someKey'), 'cookie.<name>' for a new cookie.
- * Starts empty: today every key must match the recording.
+ * Started empty (1.3.3); every entry is a difference listed in the pull request that moved the plugin to coinsnap-core.
  */
-$allowed_new_keys = array();
+$allowed_new_keys = array(
+	'body.checkout' => 'coinsnap-core sends Coinsnap checkout.defaultPaymentMethod = LightningNetwork (Coinsnap requests only; BTCPay already had checkout)',
+);
+
+/*
+ * THE OTHER ACCEPTED DIFFERENCES of the move to coinsnap-core, each named, with its reason, and as narrow as it can be.
+ * Each one is printed as INFO when it is used. Nothing else may differ. The recording itself is never edited.
+ *
+ * 1. Amount as core sends it ($accepted_numeric): the same number, written differently. Coinsnap gets a JSON number
+ *    (2.5, 500, 2100) where 1.3.3 sent a string ("2.50", "500", "2100"); BTCPay gets core's string (string) of the
+ *    number ("2.5" where 1.3.3 sent "2.50"). Accepted only when both are numbers of equal value.
+ * 2. BTC is invoiced in SATS ($accepted_btc_in_sats): core has no fractional BTC. For a paywall priced in BTC the
+ *    recording's invoice currency BTC is read as SATS and its amount x 100 000 000 (0.00001 BTC = 1000 SATS), in the
+ *    request body and in the plugin's row. lineItems keep the paywall's own price and currency (unchanged).
+ * 3. Missing keys ($accepted_missing): BTCPay no longer gets the top-level orderId; BTCPay's Greenfield API has no such
+ *    field and reads metadata.orderId, which is still sent with the same value.
+ * 4. Missing header names ($accepted_missing_headers): core sends no Accept header to BTCPay Server (it answers JSON
+ *    either way); Authorization and Content-Type stay.
+ * 5. Extra requests ($accepted_extra_requests): core's Coinsnap provider asks the legacy path
+ *    GET /api/stores/{id}/invoices/{id} after the v1 path answered an error, an unknown invoice or nothing; the result
+ *    is the same (pending on an error, closed for an unknown invoice).
+ */
+$accepted_numeric         = array( 'body.amount' => 'core writes the amount as a number (Coinsnap) or as (string) of a number (BTCPay)' );
+$accepted_btc_in_sats     = 'core has no fractional BTC: a BTC price is invoiced as the same amount in SATS';
+$accepted_missing         = array( 'btcpay' => array( 'body.orderId' => 'BTCPay Greenfield has no top-level orderId; metadata.orderId carries it' ) );
+$accepted_missing_headers = array( 'btcpay' => array( 'accept' => 'core sends no Accept header to BTCPay Server' ) );
+$accepted_extra_requests  = array(
+	array(
+		'provider' => 'coinsnap',
+		'method'   => 'GET',
+		'path'     => '#^/api/stores/[^/]+/invoices/[A-Za-z0-9_-]+$#',
+		'answers'  => array( 'unknown', 'error-500', 'network-error' ),
+		'reason'   => 'core asks Coinsnap\'s legacy invoice path after the v1 path failed or did not know the invoice',
+	),
+);
 
 /* =================================================================================================
  * BEGIN CANNED PROVIDER (fake Coinsnap / BTCPay Server answers; the recording was made with exactly
@@ -262,6 +298,24 @@ function parity_fake_provider( bool $btcpay, string $method, string $path, strin
 }
 
 /* ============================================================================ END CANNED PROVIDER */
+
+/** A recorded step of a BTC paywall, as it is after the move: currency SATS, amount in sats (body top level and row). */
+function parity_btc_in_sats( array $step ): array {
+	$sats = function ( $v ) {
+		return (string) (int) round( (float) $v * 100000000 );
+	};
+	foreach ( (array) ( $step['requests'] ?? array() ) as $i => $req ) {
+		if ( is_array( $req['body'] ?? null ) && 'BTC' === ( $req['body']['currency'] ?? '' ) ) {
+			$step['requests'][ $i ]['body']['currency'] = 'SATS';
+			$step['requests'][ $i ]['body']['amount']   = $sats( $req['body']['amount'] );
+		}
+	}
+	if ( is_array( $step['row'] ?? null ) && 'BTC' === ( $step['row']['currency'] ?? '' ) ) {
+		$step['row']['currency'] = 'SATS';
+		$step['row']['amount']   = $sats( $step['row']['amount'] );
+	}
+	return $step;
+}
 
 /* -------------------------------------------------------------------------------------------------
  * Site side: this file loaded by the run's mu-plugin loader inside the site's own request.
@@ -390,8 +444,20 @@ function p_type( $v ): string {
 
 /** Differences between a recorded and an actual JSON value, one line each. */
 function p_diff( $before, $after, string $path, string $allow_prefix, array &$bind, array &$conflicts, array &$out ): void {
-	$tb = p_type( $before );
-	$ta = p_type( $after );
+	$tb  = p_type( $before );
+	$ta  = p_type( $after );
+	$rel = $allow_prefix . preg_replace( '/^(?:steps\.\d+\.requests\.\d+\.body|steps\.\d+\.response\.body)\.?/', '', $path );
+	if ( isset( $GLOBALS['accepted_numeric'][ $rel ] ) && ( is_string( $before ) || is_int( $before ) || is_float( $before ) ) && ( is_string( $after ) || is_int( $after ) || is_float( $after ) )
+		&& is_numeric( $before ) && is_numeric( $after ) ) {
+		if ( (float) $before === (float) $after ) {
+			if ( p_json( $before ) !== p_json( $after ) ) {
+				echo "INFO accepted: $path " . p_json( $before ) . ' now ' . p_json( $after ) . " ($rel): {$GLOBALS['accepted_numeric'][ $rel ]}\n";
+			}
+		} else {
+			$out[] = "$path: value changed from " . p_json( $before ) . ' to ' . p_json( $after );
+		}
+		return;
+	}
 	if ( 'list' === $tb && array() === $before && 'object' === $ta ) {
 		$tb = 'object'; // An empty JSON object decodes like an empty list.
 	}
@@ -402,7 +468,13 @@ function p_diff( $before, $after, string $path, string $allow_prefix, array &$bi
 	if ( 'object' === $tb ) {
 		foreach ( $before as $k => $v ) {
 			if ( ! array_key_exists( $k, $after ) ) {
-				$out[] = "$path.$k: missing (before " . p_json( $v ) . ')';
+				$rel = $allow_prefix . preg_replace( '/^(?:steps\.\d+\.requests\.\d+\.body|steps\.\d+\.response\.body)\.?/', '', "$path.$k" );
+				$why = $GLOBALS['accepted_missing'][ $GLOBALS['parity_provider'] ][ $rel ] ?? null;
+				if ( null !== $why ) {
+					echo "INFO accepted: $path.$k not sent any more ($rel): $why\n";
+				} else {
+					$out[] = "$path.$k: missing (before " . p_json( $v ) . ')';
+				}
 			} else {
 				p_diff( $v, $after[ $k ], "$path.$k", $allow_prefix, $bind, $conflicts, $out );
 			}
@@ -535,7 +607,11 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! $parity_opt_in ) {
 	exit( 1 );
 }
 
-$GLOBALS['allowed_new_keys']     = $allowed_new_keys;
+$GLOBALS['allowed_new_keys']         = $allowed_new_keys;
+$GLOBALS['accepted_numeric']         = $accepted_numeric;
+$GLOBALS['accepted_missing']         = $accepted_missing;
+$GLOBALS['accepted_missing_headers'] = $accepted_missing_headers;
+$GLOBALS['accepted_extra_requests']  = $accepted_extra_requests;
 $GLOBALS['p_fail']               = 0;
 $GLOBALS['p_pass']               = 0;
 $GLOBALS['parity_seq']           = 0;
@@ -664,7 +740,14 @@ foreach ( $fixture['cases'] as $case ) {
 	$expires   = null; // access_expires before the step
 	$seen      = array_flip( (array) glob( $GLOBALS['parity_dir'] . '/inv-*.json' ) ); // invoices of earlier cases
 
+	$btc_case = 'BTC' === ( $case['paywall']['meta']['_coinsnap_paywall_currency'] ?? '' );
+	if ( $btc_case ) {
+		echo "INFO accepted: $id: invoice currency BTC read as SATS, amount x 100000000 (request body and row): $accepted_btc_in_sats\n";
+	}
 	foreach ( $case['steps'] as $si => $step ) {
+		if ( $btc_case ) {
+			$step = parity_btc_in_sats( $step );
+		}
 		$label = "$id: step $si (" . $step['action'] . ( '' !== (string) ( $step['answer'] ?? '' ) ? ', provider answers ' . $step['answer'] : '' ) . ')';
 		if ( ! empty( $step['pause_seconds'] ) ) {
 			sleep( (int) $step['pause_seconds'] );
@@ -678,7 +761,21 @@ foreach ( $fixture['cases'] as $case ) {
 		foreach ( $r['capture']['other'] as $o ) {
 			echo "INFO $label: request to another host (blocked): " . $o['method'] . ' ' . wp_parse_url( $o['url'], PHP_URL_HOST ) . "\n";
 		}
-		$sent = $r['capture']['provider'];
+		$sent = array();
+		foreach ( $r['capture']['provider'] as $req ) {
+			$extra = null;
+			foreach ( $GLOBALS['accepted_extra_requests'] as $x ) {
+				if ( $x['provider'] === $GLOBALS['parity_provider'] && $x['method'] === $req['method'] && in_array( (string) ( $step['answer'] ?? '' ), $x['answers'], true )
+					&& preg_match( $x['path'], (string) wp_parse_url( $req['url'], PHP_URL_PATH ) ) ) {
+					$extra = $x;
+				}
+			}
+			if ( null !== $extra ) {
+				echo "INFO accepted: $label: extra request " . parity_describe( $req ) . ': ' . $extra['reason'] . "\n";
+				continue;
+			}
+			$sent[] = $req;
+		}
 		foreach ( (array) glob( $GLOBALS['parity_dir'] . '/inv-*.json' ) as $f ) {
 			if ( ! isset( $seen[ $f ] ) ) {
 				$issued[ substr( basename( $f, '.json' ), 4 ) ] = true; // issued by the fake provider in this case
@@ -710,7 +807,12 @@ foreach ( $fixture['cases'] as $case ) {
 			$now_names = array_map( 'strtolower', $s['header_names'] );
 			foreach ( $rec['header_names'] as $hn ) {
 				if ( ! in_array( strtolower( $hn ), $now_names, true ) ) {
-					$problems[] = "$rl: header $hn not sent";
+					$why = $GLOBALS['accepted_missing_headers'][ $GLOBALS['parity_provider'] ][ strtolower( $hn ) ] ?? null;
+					if ( null !== $why ) {
+						echo "INFO accepted: $label: $rl: header $hn not sent: $why\n";
+					} else {
+						$problems[] = "$rl: header $hn not sent";
+					}
 				}
 			}
 			$extra = array_diff( $now_names, array_map( 'strtolower', $rec['header_names'] ) );

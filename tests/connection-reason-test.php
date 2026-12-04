@@ -3,7 +3,10 @@
  * Connection status and refusal reasons, run inside a throwaway WordPress with the plugin active:
  *   wp eval-file wp-content/plugins/coinsnap-paywall/tests/connection-reason-test.php
  *
- * - The Coinsnap status line needs no coingecko rates: a rates service that is down, rate-limited or
+ * Since the move to coinsnap-core the status line is built on core: rates from core's ExchangeRates (Kraken, where
+ * 1.3.3 asked coingecko), the store lookup with core's provider (get_store()), the refused invoice logged to the
+ * plugin's log file (core's logger) instead of the PHP error log. The behaviours checked are the same 13 as before.
+ * - The Coinsnap status line needs no exchange rates: a rates service that is down, rate-limited or
  *   answering nonsense changes nothing for Coinsnap and is an error result (no warning, nothing thrown) for BTCPay.
  * - A failed store lookup tells the admin why (HTTP status and the server's own message, plain text, 200 chars).
  * - A refused invoice is logged with status and message; the visitor's reply stays generic.
@@ -28,7 +31,7 @@ function t_resp( $code, $body ) {
 }
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$method = strtoupper( $args['method'] ?? 'GET' );
-	if ( false !== strpos( $url, 'api.coingecko.com' ) ) {
+	if ( false !== strpos( $url, 'api.kraken.com' ) ) {
 		$GLOBALS['t_calls']++;
 		if ( 'down' === $GLOBALS['t_gecko'] ) {
 			return new WP_Error( 'http_request_failed', 'cURL error 28' );
@@ -39,7 +42,7 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 		if ( 'garbage' === $GLOBALS['t_gecko'] ) {
 			return t_resp( 200, '<html>' );
 		}
-		return t_resp( 200, array( 'rates' => array( 'btc' => array( 'value' => 1 ), 'eur' => array( 'value' => 50000 ) ) ) );
+		return t_resp( 200, array( 'error' => array(), 'result' => array( 'XXBTZEUR' => array( 'c' => array( '50000.0', '1' ) ) ) ) );
 	}
 	if ( 'POST' === $method && preg_match( '#/invoices$#', $url ) ) {
 		return t_resp( $GLOBALS['t_inv'][0], $GLOBALS['t_inv'][1] );
@@ -59,37 +62,41 @@ set_error_handler( function ( $no, $str, $file ) {
 	return false;
 }, E_WARNING | E_NOTICE );
 
-$client = new Coinsnap_Paywall_Client();
+$rates = '\CoinsnapCore\Util\ExchangeRates';
 foreach ( array( 'down', 'limit', 'garbage' ) as $mode ) {
 	$GLOBALS['t_gecko'] = $mode;
 	$GLOBALS['t_calls'] = 0;
-	$r                  = $client->checkPaymentData( 0, 'EUR', 'coinsnap', 'calculation' );
+	$r                  = $rates::check_payment_data( 0.0, 'EUR', 'coinsnap', 'calculation' );
 	t_ok( "rates $mode: the Coinsnap minimum amount is still shown", true === ( $r['result'] ?? null ) && 0.01 === ( $r['min_value'] ?? null ) );
 	t_ok( "rates $mode: Coinsnap makes no rates request", 0 === $GLOBALS['t_calls'] );
 	try {
-		$r = $client->checkPaymentData( 0, 'EUR', 'lightning', 'calculation' );
+		$r = $rates::check_payment_data( 0.0, 'EUR', 'lightning', 'calculation' );
 	} catch ( \Throwable $e ) {
 		$r = array( 'thrown' => true );
 	}
-	t_ok( "rates $mode: BTCPay gets an error result, nothing is thrown", false === ( $r['result'] ?? null ) && 'ratesLoadingError' === ( $r['error'] ?? '' ) );
+	// Core names an unreadable reply 'ratesListError' (1.3.3: 'ratesLoadingError' for all three); both are error results.
+	t_ok( "rates $mode: BTCPay gets an error result, nothing is thrown", false === ( $r['result'] ?? null ) && in_array( $r['error'] ?? '', array( 'ratesLoadingError', 'ratesListError' ), true ) );
 	t_ok( "rates $mode: BTCPay asks once, without retries", 1 === $GLOBALS['t_calls'] );
 }
 t_ok( 'no PHP warning from the plugin while rates are missing', 0 === $GLOBALS['t_warnings'] );
 $GLOBALS['t_gecko'] = 'ok';
-$r                  = $client->checkPaymentData( 0, 'EUR', 'lightning', 'calculation' );
+$r                  = $rates::check_payment_data( 0.0, 'EUR', 'lightning', 'calculation' );
 t_ok( 'BTCPay with rates: a minimum amount is calculated', true === ( $r['result'] ?? null ) && isset( $r['min_value'] ) );
 
-// Store lookup: the admin's status line names the cause.
-$store = $client->getStore( 'https://app.coinsnap.io', 'SECRETKEY123', 'STORE1' );
-t_ok( 'refused key: status and reason', 'HTTP 401: Unauthorized' === CoinsnapPaywall::connectionProblem( $store ) );
+// Store lookup (core's provider, as the status line does it): the admin's status line names the cause.
+$before = get_option( 'coinsnap_paywall_options' );
+update_option( 'coinsnap_paywall_options', array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'SECRETKEY123', 'coinsnap_store_id' => 'STORE1' ) );
+$lookup = function () {
+	return \CoinsnapCore\Util\ProviderFactory::create( coinsnap_paywall_core(), 'coinsnap' )->get_store();
+};
+t_ok( 'refused key: status and reason', 'HTTP 401: Unauthorized' === CoinsnapPaywall::storeProblem( $lookup() ) );
 $GLOBALS['t_store'] = array( 500, '<html>SECRETKEY123</html>' );
-$store              = $client->getStore( 'https://app.coinsnap.io', 'SECRETKEY123', 'STORE1' );
-t_ok( 'a reply without a message gives the status only, not the raw body', 'HTTP 500' === CoinsnapPaywall::connectionProblem( $store ) );
+t_ok( 'a reply without a message gives the status only, not the raw body', 'HTTP 500' === CoinsnapPaywall::storeProblem( $lookup() ) );
 $GLOBALS['t_store'] = array( 403, array( 'message' => '<b>No</b> <script>x</script>' . str_repeat( 'y', 400 ) ) );
-$text               = CoinsnapPaywall::connectionProblem( $client->getStore( 'https://app.coinsnap.io', 'k', 'STORE1' ) );
+$text               = CoinsnapPaywall::storeProblem( $lookup() );
 t_ok( 'HTML in the reason is removed and it is capped at 200 characters', false === strpos( $text, '<' ) && strlen( $text ) <= 210 );
 $GLOBALS['t_store'] = 'down';
-$text               = CoinsnapPaywall::connectionProblem( $client->getStore( 'https://app.coinsnap.io', 'k', 'STORE1' ) );
+$text               = CoinsnapPaywall::storeProblem( $lookup() );
 t_ok( 'unreachable server: a fixed text, not the transport error', '' !== $text && false === strpos( $text, 'cURL' ) );
 
 // A refused invoice: logged with status and message.
@@ -98,14 +105,12 @@ update_post_meta( $paywall_id, '_coinsnap_paywall_currency', 'EUR' );
 update_post_meta( $paywall_id, '_coinsnap_paywall_price', '2.50' );
 update_post_meta( $paywall_id, '_coinsnap_paywall_duration', '48' );
 $post_id = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Guide', 'post_content' => "Teaser [paywall_payment id=$paywall_id] Paid part" ) );
-$before  = get_option( 'coinsnap_paywall_options' );
-update_option( 'coinsnap_paywall_options', array( 'provider' => 'coinsnap', 'coinsnap_api_key' => 'SECRETKEY123', 'coinsnap_store_id' => 'STORE1' ) );
-$log_file = tempnam( sys_get_temp_dir(), 'pw' );
-$old_log  = ini_set( 'error_log', $log_file );
+// The plugin's log (core's logger, wp-content/uploads/paywall-logs): only what this payment adds is read.
+$log_file = coinsnap_paywall_logger()->get_log_file_path();
+$size     = is_file( $log_file ) ? (int) filesize( $log_file ) : 0;
 $link     = Coinsnap_Paywall_Security::start_payment( $post_id );
-ini_set( 'error_log', (string) $old_log );
-$log = (string) file_get_contents( $log_file );
-unlink( $log_file );
+clearstatcache();
+$log = is_file( $log_file ) ? (string) substr( (string) file_get_contents( $log_file ), $size ) : '';
 t_ok( 'a refused invoice starts no payment', null === $link );
 t_ok( 'the log has the status and the reason', false !== strpos( $log, 'invoice create failed status=400 message=Amount must be a number greater than 0.' ) );
 t_ok( 'the log has no API key and no store ID', false === strpos( $log, 'SECRETKEY123' ) && false === strpos( $log, 'STORE1' ) );
