@@ -14,6 +14,13 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+// coinsnap-core, installed with Composer (coinsnap/coinsnap-core) and committed in vendor/. Only the core's own
+// bootstrap is included, never Composer's autoloader: when several plugins bundle the core, the bootstrap runs the
+// newest copy. Core classes and coinsnap_core_*() are used on plugins_loaded or later only, so that every plugin
+// has registered its copy before the choice is made.
+require_once __DIR__ . '/vendor/coinsnap/coinsnap-core/coinsnap-core.php';
+
 if(!defined('COINSNAP_SERVER_URL')){define( 'COINSNAP_SERVER_URL', 'https://app.coinsnap.io' );}
 if(!defined('COINSNAP_API_PATH')){define( 'COINSNAP_API_PATH', '/api/v1/');}
 if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );}
@@ -26,6 +33,9 @@ if ( ! defined( 'COINSNAP_PAYWALL_VERSION' ) ) {
 if ( ! defined( 'COINSNAP_PAYWALL_PHP_VERSION' ) ) {
 	define( 'COINSNAP_PAYWALL_PHP_VERSION', '8.0' );
 }
+if ( ! defined( 'COINSNAP_PAYWALL_FILE' ) ) {
+	define( 'COINSNAP_PAYWALL_FILE', __FILE__ );
+}
 if(!defined('COINSNAP_CURRENCIES')){
     define( 'COINSNAP_CURRENCIES', array("EUR","USD","SATS","BTC","CAD","JPY","GBP","CHF","RUB") );
 }
@@ -34,6 +44,7 @@ register_activation_hook( __FILE__, "coinsnap_paywall_activate" );
 register_uninstall_hook( __FILE__, 'coinsnap_paywall_uninstall' );
 add_action( 'admin_init', 'coinsnap_paywall_php_version' );
 add_action( 'plugins_loaded', 'coinsnap_paywall_maybe_upgrade' );
+add_action( 'plugins_loaded', 'coinsnap_paywall_boot', 20 );
 
 //  Elementor support in next version
 /*
@@ -63,36 +74,98 @@ function coinsnap_paywall_php_version() {
 	}
 }
 
+/**
+ * Activation: the plugin's own table only. Activation runs after the other plugins have loaded, possibly on another
+ * plugin's older coinsnap-core copy, so core is not called here; the core part runs on the next request
+ * (coinsnap_paywall_maybe_upgrade()).
+ */
 function coinsnap_paywall_activate() {
 	Coinsnap_Paywall_Security::install();
 }
 
-/** Plugin updates don't run the activation hook: create the invoice table on the first request after an update (from 1.3.1, 1.3.2 or an earlier build of this version). */
+/** Plugin updates don't run the activation hook: bring the database to this version on the first request after an update (from 1.3.1, 1.3.2, 1.3.3). */
 function coinsnap_paywall_maybe_upgrade() {
 	Coinsnap_Paywall_Security::maybe_install();
 }
 
+/** Webhook routes and the admin side, on plugins_loaded (after every plugin registered its core copy). */
+function coinsnap_paywall_boot() {
+	Coinsnap_Paywall_Webhook::register();
+	Coinsnap_Paywall_Admin::boot();
+}
+
 /**
- * Uninstall callback: removes only this plugin's own tables and options.
+ * Uninstall callback: removes only what this plugin and its coinsnap-core instance created: its two tables and
+ * core's payment table of this plugin, its options (settings with the API keys, the webhook record with its secret,
+ * versions, flags), core's amount records of this plugin's invoices, its transients, and its log folder
+ * (wp-content/uploads/paywall-logs). Paywalls (posts of type paywall-shortcode) are content and stay.
+ * Nothing of another plugin is touched: core's records are keyed by this plugin's option name.
  */
 function coinsnap_paywall_uninstall() {
 	global $wpdb;
+	$option_key = 'coinsnap_paywall_options';
+	$core_table = $wpdb->prefix . 'coinsnap_paywall_payments';
+	$has_core   = $core_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $core_table ) );
+
+	// Core's amount records: delete_all() when the running core has it, and by name in any case (an older core copy
+	// may be running at uninstall time, and records may exist for rows of either table).
+	if ( function_exists( 'coinsnap_core_usable' ) && coinsnap_core_usable() && method_exists( '\\CoinsnapCore\\Webhook\\InvoiceCheck', 'delete_all' ) ) {
+		\CoinsnapCore\Webhook\InvoiceCheck::delete_all( new \CoinsnapCore\PluginInstance( array( 'option_key' => $option_key, 'table_suffix' => 'coinsnap_paywall_payments' ) ) );
+	}
+	$ids = $has_core ? (array) $wpdb->get_col( $wpdb->prepare( 'SELECT payment_invoice_id FROM %i', $core_table ) ) : array();
+	$own = $wpdb->prefix . 'coinsnap_paywall_invoices';
+	if ( $own === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $own ) ) ) {
+		$ids = array_merge( $ids, (array) $wpdb->get_col( $wpdb->prepare( 'SELECT invoice_id FROM %i', $own ) ) );
+	}
+	$index = get_option( 'coinsnap_core_inv_index_' . md5( $option_key ) );
+	if ( is_array( $index ) ) {
+		$ids = array_merge( $ids, array_map( 'strval', array_keys( $index ) ) );
+	}
+	foreach ( array_unique( array_map( 'strval', $ids ) ) as $invoice_id ) {
+		delete_option( 'coinsnap_core_inv_' . md5( $option_key . '|' . $invoice_id ) );
+	}
+	delete_option( 'coinsnap_core_inv_index_' . md5( $option_key ) );
+	delete_option( 'coinsnap_core_inv_legacy_' . md5( $option_key ) );
+
 	$wpdb->query( $wpdb->prepare( "DROP TABLE IF EXISTS %i", $wpdb->prefix . 'coinsnap_paywall_access' ) );
 	$wpdb->query( $wpdb->prepare( "DROP TABLE IF EXISTS %i", $wpdb->prefix . 'coinsnap_paywall_invoices' ) );
-	foreach ( [ 'coinsnap_paywall_options', 'coinsnap_paywall_connection_result', 'coinsnap_paywall_db_version', 'coinsnap_paywall_security_upgraded_at' ] as $option ) {
+	$wpdb->query( $wpdb->prepare( "DROP TABLE IF EXISTS %i", $core_table ) );
+	foreach ( [ $option_key, 'coinsnap_paywall_connection_result', 'coinsnap_paywall_db_version', 'coinsnap_paywall_security_upgraded_at', 'coinsnap_paywall_webhook', 'coinsnap_paywall_webhook_checked', 'coinsnap_paywall_upgrade_cursor' ] as $option ) {
 		delete_option( $option );
+	}
+	// Transients of this plugin (coinsnap_paywall_*, also core's per-plugin ones, named after the menu slug
+	// coinsnap_paywall) and core's SECURITY-line counter of this plugin. Core's shared ones stay.
+	$wpdb->query( $wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( '_transient_coinsnap_paywall_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_coinsnap_paywall_' ) . '%',
+		$wpdb->esc_like( '_transient_coinsnap_core_seclog_' . md5( $option_key ) . '_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_coinsnap_core_seclog_' . md5( $option_key ) . '_' ) . '%'
+	) );
+	$uploads = wp_upload_dir( null, false );
+	$dir     = rtrim( (string) ( $uploads['basedir'] ?? '' ), '/' ) . '/paywall-logs';
+	if ( '/paywall-logs' !== $dir && is_dir( $dir ) ) {
+		$it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
+		foreach ( $it as $file ) {
+			if ( $file->isDir() && ! $file->isLink() ) {
+				rmdir( $file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+			} else {
+				wp_delete_file( $file->getPathname() );
+			}
+		}
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 	}
 }
 
 // Include the handler classes
+require_once plugin_dir_path( __FILE__ ) . 'includes/core-functions.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-security.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-btcpay-handler.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-coinsnap-handler.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-upgrade.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-webhook.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-admin.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-scripts.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-shortcode.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-post-type.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-coinsnap-paywall-client.php';
 
 class CoinsnapPaywall {
 
@@ -116,83 +189,94 @@ class CoinsnapPaywall {
 	add_filter( 'get_the_excerpt', [ $this, 'restrict_excerpt' ], 9, 2 );
 
         // Admin only (capability and nonce checked in the handlers).
-        add_action('wp_ajax_coinsnap_paywall_btcpay_apiurl_handler', [$this, 'btcpayApiUrlHandler']);
+        add_action('wp_ajax_coinsnap_paywall_btcpay_apiurl_handler', [ 'Coinsnap_Paywall_Admin', 'btcpay_url_handler' ]);
         add_action('wp_ajax_coinsnap_paywall_connection_handler', [$this, 'coinsnapConnectionHandler']);
     }
-        
+
+    /**
+     * Connection status for the settings page (core's badge) and the paywall meta box: capability and nonce first;
+     * the store is asked on the server through coinsnap-core; the browser gets only a line of text.
+     */
     public function coinsnapConnectionHandler(){
-        
+
         $_nonce = filter_input(INPUT_POST,'apiNonce',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
         if ( !wp_verify_nonce( $_nonce, 'coinsnap-ajax-nonce' ) || !current_user_can( 'manage_options' ) ) {
             wp_die('Unauthorized!', '', ['response' => 401]);
         }
-        
-        $_provider = $this->getPaymentProvider();
-        $apiPost = absint(filter_input(INPUT_POST,'apiPost',FILTER_SANITIZE_NUMBER_INT));
-        $currency = ($apiPost > 0)? (string) get_post_meta($apiPost, '_coinsnap_paywall_currency', true) : '';
+        if ( ! coinsnap_paywall_core_ok() ) {
+            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Bitcoin Paywall: the Coinsnap payment library on this site is too old; no payments are taken.', 'coinsnap-paywall')]);
+        }
+
+        $_provider = Coinsnap_Paywall_Security::provider();
+        $settings  = \CoinsnapCore\Admin\SettingsPage::get_settings_for( coinsnap_paywall_core() );
+        $apiPost   = absint(filter_input(INPUT_POST,'apiPost',FILTER_SANITIZE_NUMBER_INT));
+        $currency  = ($apiPost > 0)? (string) get_post_meta($apiPost, '_coinsnap_paywall_currency', true) : '';
         if(!in_array($currency, COINSNAP_CURRENCIES, true)){
             $currency = 'EUR';
         }
-        $client = new Coinsnap_Paywall_Client();
-        
-        if($_provider === 'btcpay'){
-            try {
-                
-                $storePaymentMethods = $client->getStorePaymentMethods($this->getApiUrl(), $this->getApiKey(), $this->getStoreId());
 
+        $_message_disconnected = ($_provider !== 'btcpay')?
+            __('Coinsnap Bitcoin Paywall: Coinsnap server is disconnected', 'coinsnap-paywall') :
+            __('Coinsnap Bitcoin Paywall: BTCPay server is disconnected', 'coinsnap-paywall');
+        $_message_connected = ($_provider !== 'btcpay')?
+            __('Coinsnap Bitcoin Paywall: Coinsnap server is connected', 'coinsnap-paywall') :
+            __('Coinsnap Bitcoin Paywall: BTCPay server is connected', 'coinsnap-paywall');
+
+        if ( ! Coinsnap_Paywall_Security::is_configured() ) {
+            $this->sendJsonResponse(['result' => false, 'message' => $_message_disconnected.' ('.__('server URL, store ID or API key is not set', 'coinsnap-paywall').')']);
+        }
+
+        try {
+            if($_provider === 'btcpay'){
+                $storePaymentMethods = \CoinsnapCore\Admin\AjaxHandlers::get_store_payment_methods((string) $settings['btcpay_host'], (string) $settings['btcpay_api_key'], (string) $settings['btcpay_store_id']);
                 if (($storePaymentMethods['code'] ?? 0) === 200) {
                     if($storePaymentMethods['result']['onchain'] && !$storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'bitcoin','calculation');
+                        $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0,$currency,'bitcoin','calculation');
                     }
                     elseif($storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'lightning','calculation');
+                        $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0,$currency,'lightning','calculation');
                     }
                 }
             }
-            catch (\Throwable $e) {
-                $response = [
-                        'result' => false,
-                        'message' => __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall')
-                ];
-                $this->sendJsonResponse($response);
+            else {
+                $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0,$currency,'coinsnap','calculation');
             }
         }
-        else {
-            $checkInvoice = $client->checkPaymentData(0,$currency,'coinsnap','calculation');
+        catch (\Throwable $e) {
+            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall')]);
         }
-        
+
         if(isset($checkInvoice) && $checkInvoice['result']){
             $connectionData = __('Min order amount is', 'coinsnap-paywall') .' '. $checkInvoice['min_value'].' '.$currency;
         }
         else {
             $connectionData = __('No payment method is configured', 'coinsnap-paywall');
         }
-        
-        $_message_disconnected = ($_provider !== 'btcpay')? 
-            __('Coinsnap Bitcoin Paywall: Coinsnap server is disconnected', 'coinsnap-paywall') :
-            __('Coinsnap Bitcoin Paywall: BTCPay server is disconnected', 'coinsnap-paywall');
-        $_message_connected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Paywall: Coinsnap server is connected', 'coinsnap-paywall') : 
-            __('Coinsnap Bitcoin Paywall: BTCPay server is connected', 'coinsnap-paywall');
-        
+
         $response = ['result' => false,'message' => $_message_disconnected];
 
         try {
-            $this_store = $client->getStore($this->getApiUrl(), $this->getApiKey(), $this->getStoreId());
+            $this_store = \CoinsnapCore\Util\ProviderFactory::create( coinsnap_paywall_core(), $_provider )->get_store();
             if (($this_store['code'] ?? 0) === 200) {
                 $response = ['result' => true,'message' => $_message_connected.' ('.$connectionData.')'];
+                // Report only; the webhook is connected by an admin action, never on a status check.
+                if ( ! \CoinsnapCore\Webhook\Registrar::is_connected( coinsnap_paywall_core() ) ) {
+                    $reason = \CoinsnapCore\Webhook\Registrar::last_error( coinsnap_paywall_core() );
+                    $response['message'] .= ' '.__('Webhook: not connected', 'coinsnap-paywall').( $reason !== '' ? ' ('.$reason.')' : '' );
+                }
             }
             else {
-                $response['message'] .= ' ('.esc_html(self::connectionProblem($this_store)).')';
+                $response['message'] .= ' ('.self::storeProblem($this_store).')';
             }
         }
         catch (\Throwable $e) {
             $response['message'] =  __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall');
         }
+        $response['message'] = wp_strip_all_tags( $response['message'] );
 
         $this->sendJsonResponse($response);
     }
-    
+
     // Why the store lookup failed, for the admin's status line: "HTTP 401: Unauthorized", or a fixed text
     // when the server could not be reached. Plain text; no key, no store ID.
     public static function connectionProblem(array $store): string {
@@ -204,118 +288,14 @@ class CoinsnapPaywall {
         return 'HTTP '.$code.($reason !== '' ? ': '.$reason : '');
     }
 
+    /** The same text for coinsnap-core's get_store() answer: its HTTP status and the server's own message. */
+    public static function storeProblem(array $store): string {
+        return self::connectionProblem(['code' => (int) ($store['code'] ?? 0), 'reason' => Coinsnap_Paywall_Security::api_reason($store['result'] ?? null)]);
+    }
+
     public function sendJsonResponse(array $response): void {
         echo wp_json_encode($response);
         exit();
-    }
-        
-    private function getPaymentProvider() {
-        $coinsnap_paywall_data = (array) get_option('coinsnap_paywall_options', []);
-        return (($coinsnap_paywall_data['provider'] ?? '') === 'btcpay')? 'btcpay' : 'coinsnap';
-    }
-
-    private function getApiKey() {
-        return Coinsnap_Paywall_Security::config()['api_key'];
-    }
-    
-    private function getStoreId() {
-        return Coinsnap_Paywall_Security::config()['store_id'];
-    }
-    
-    public function getApiUrl() {
-        return Coinsnap_Paywall_Security::config()['url'];
-    }
-    
-    function btcpayApiUrlHandler(){
-            $_nonce = filter_input(INPUT_POST,'apiNonce',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
-            if ( !wp_verify_nonce( $_nonce, 'coinsnap-ajax-nonce' ) || !current_user_can( 'manage_options' ) ) {
-                wp_die('Unauthorized!', '', ['response' => 401]);
-            }
-
-            $host = filter_var(filter_input(INPUT_POST,'host',FILTER_SANITIZE_FULL_SPECIAL_CHARS), FILTER_VALIDATE_URL);
-
-            if ($host === false || (substr( $host, 0, 7 ) !== "http://" && substr( $host, 0, 8 ) !== "https://")) {
-                wp_send_json_error("Error validating BTCPayServer URL.");
-            }
-
-            try {
-                // One-time state, checked by the callback.
-                $state = Coinsnap_Paywall_Security::btcpay_start_state();
-
-                // Create the redirect url to BTCPay instance.
-                $url = $this->getAuthorizeUrl(
-                    $host,
-                    Coinsnap_Paywall_Security::BTCPAY_PERMISSIONS,
-                    'CoinsnapPaywall',
-                    true,
-                    true,
-                    add_query_arg(['paywall-btcpay-settings-callback' => '1', 'state' => $state], home_url('/')),
-                    null
-                );
-
-                // Store the host before we leave the site. A different server drops the old key and store ID (6.14).
-                $options = (array) get_option('coinsnap_paywall_options', []);
-                if (rtrim((string) ($options['btcpay_url'] ?? ''), '/') !== rtrim($host, '/')) {
-                    $options['btcpay_api_key'] = '';
-                    $options['btcpay_store_id'] = '';
-                }
-                $options['btcpay_url'] = rtrim(esc_url_raw($host), '/');
-                Coinsnap_Paywall_Security::save_options_raw($options);
-
-                // Return the redirect url.
-                wp_send_json_success(['url' => $url]);
-            }
-            catch (\Throwable $e) {
-                Coinsnap_Paywall_Security::log('info', 'btcpay authorize url failed');
-            }
-            wp_send_json_error("Error processing Ajax request.");
-    }
-    
-    public function getAuthorizeUrl(string $baseUrl, array $permissions, ?string $applicationName, ?bool $strict, ?bool $selectiveStores, ?string $redirectToUrlAfterCreation, ?string $applicationIdentifier): string
-    {
-        $url = rtrim($baseUrl, '/') . '/api-keys/authorize';
-
-        $params = [];
-        $params['permissions'] = $permissions;
-        $params['applicationName'] = $applicationName;
-        $params['strict'] = $strict;
-        $params['selectiveStores'] = $selectiveStores;
-        $params['redirect'] = $redirectToUrlAfterCreation;
-        $params['applicationIdentifier'] = $applicationIdentifier;
-
-        // Take out NULL values
-        $params = array_filter($params, function ($value) {
-            return $value !== null;
-        });
-
-        $queryParams = [];
-
-        foreach ($params as $param => $value) {
-            if ($value === true) {
-                $value = 'true';
-            }
-            if ($value === false) {
-                $value = 'false';
-            }
-
-            if (is_array($value)) {
-                foreach ($value as $item) {
-                    if ($item === true) {
-                        $item = 'true';
-                    }
-                    if ($item === false) {
-                        $item = 'false';
-                    }
-                    $queryParams[] = $param . '=' . urlencode((string)$item);
-                }
-            } else {
-                $queryParams[] = $param . '=' . urlencode((string)$value);
-            }
-        }
-
-        $queryParams = implode("&", $queryParams);
-        $url .= '?' . $queryParams;
-        return $url;
     }
 
 	/**
@@ -394,39 +374,3 @@ class CoinsnapPaywall {
 }
 
 new CoinsnapPaywall();
-
-add_action('init', function() {
-    // Setting up and handling custom endpoint for api key redirect from BTCPay Server.
-    add_rewrite_endpoint('paywall-btcpay-settings-callback', EP_ROOT);
-});
-
-// To be able to use the endpoint without appended url segments we need to do this.
-add_filter('request', function($vars) {
-    if (isset($vars['paywall-btcpay-settings-callback'])) {
-        $vars['paywall-btcpay-settings-callback'] = true;
-    }
-    return $vars;
-});
-
-// BTCPay connect callback. Public URL: the proof is the one-time state created when the admin clicked "Generate API key".
-// Permissions and store ID are read from BTCPay (api-keys/current), never from the POST. Every outcome ends the request.
-add_action( 'template_redirect', function(){
-    
-    global $wp_query;
-            
-    // Only continue on a paywall-btcpay-settings-callback request.    
-    if (!isset( $wp_query->query_vars['paywall-btcpay-settings-callback'])) {
-        return;
-    }
-
-    // phpcs:disable WordPress.Security.NonceVerification -- the one-time state is the CSRF protection here
-    $state  = isset($_GET['state']) ? sanitize_text_field(wp_unslash($_GET['state'])) : '';
-    $apiKey = isset($_POST['apiKey']) && is_string($_POST['apiKey']) ? sanitize_text_field(wp_unslash($_POST['apiKey'])) : '';
-    // phpcs:enable
-
-    $ok = Coinsnap_Paywall_Security::btcpay_callback($state, $apiKey);
-    set_transient(Coinsnap_Paywall_Security::NOTICE_KEY, $ok ? 'ok' : 'failed', 10 * MINUTE_IN_SECONDS);
-
-    wp_safe_redirect(admin_url('admin.php?page=coinsnap_paywall'));
-    exit();
-});

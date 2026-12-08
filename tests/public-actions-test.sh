@@ -23,7 +23,10 @@ check "forged cookies unlock nothing" "$(curl -sL -b "PHPSESSID=0; coinsnap_payw
 check "connection check is admin only" "$(ajax -d action=coinsnap_paywall_connection_handler)" 400
 check "BTCPay URL handler is admin only" "$(ajax -d action=coinsnap_paywall_btcpay_apiurl_handler -d host=https://example.org)" 400
 check "REST settings need a login" "$(curl -s -o /dev/null -w '%{http_code}' "$B/?rest_route=/wp/v2/settings")" 401
-check "no REST route of the plugin" "$(curl -s "$B/?rest_route=/" | grep -ci 'coinsnap')" 0
+# Since the move to coinsnap-core the plugin has REST routes: its two signed webhooks, nothing else.
+ROUTES=$(curl -s "$B/?rest_route=/" | sed 's#\\/#/#g' | grep -o '"/coinsnap[^"]*"' | sort -u | tr '\n' ' ')
+check "the plugin's only REST routes are its two webhooks" "$ROUTES" '"/coinsnap-paywall/v1" "/coinsnap-paywall/v1/webhook/btcpay" "/coinsnap-paywall/v1/webhook/coinsnap" '
+check "an unsigned webhook is refused" "$(curl -s -o /dev/null -w '%{http_code}' "$B/?rest_route=/coinsnap-paywall/v1/webhook/coinsnap" -H 'Content-Type: application/json' -d '{"type":"Settled","invoiceId":"anything"}')" 401
 check "BTCPay callback without state saves nothing and redirects" "$(curl -s -o /dev/null -w '%{http_code}' "$B/?paywall-btcpay-settings-callback=1" -d apiKey=made-up -d 'permissions[]=unrestricted')" 302
 check "post still locked at the end" "$(locked)" 0
 echo "$F failed"; exit $F
