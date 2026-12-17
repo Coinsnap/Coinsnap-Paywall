@@ -126,11 +126,11 @@ preg_match( '/^\s*\*\s*Version:\s*(\S+)/mi', $main, $v );
 preg_match( "/define\(\s*'COINSNAP_PAYWALL_VERSION',\s*'([^']+)'/", $main, $c );
 preg_match( '/^Stable tag:\s*(\S+)/mi', $readme, $s );
 t( '13.1: header Version, COINSNAP_PAYWALL_VERSION and readme Stable tag agree', isset( $v[1], $c[1], $s[1] ) && $v[1] === $c[1] && $c[1] === $s[1], ( $v[1] ?? '?' ) . ' / ' . ( $c[1] ?? '?' ) . ' / ' . ( $s[1] ?? '?' ) );
-t( '6.12 / BRIEF: the version is the released 1.3.3 (this branch bumps nothing)', '1.3.3' === ( $v[1] ?? '' ) );
+t( '6.12 / BRIEF: the version is the released 1.3.4 (this branch bumps nothing)', '1.3.4' === ( $v[1] ?? '' ) );
 preg_match( '/^\s*\*\s*Tested up to:\s*(\S+)/mi', $main, $tu );
 preg_match( '/^Tested up to:\s*(\S+)/mi', $readme, $tr );
-t( '14.12: Tested up to 7.1 in the plugin header and readme.txt', '7.1' === ( $tu[1] ?? '' ) && '7.1' === ( $tr[1] ?? '' ) );
-t( '14.12: README.md names Tested up to 7.1', '' === $md || (bool) preg_match( '/Tested (up to|with)[^\n]*7\.1/i', $md ) );
+t( '14.12: Tested up to 7.2 in readme.txt only (Plugin Check refuses it in the plugin header)', ! isset( $tu[1] ) && '7.2' === ( $tr[1] ?? '' ) );
+t( '14.12: README.md names Tested up to 7.2', '' === $md || (bool) preg_match( '/Tested (up to|with)[^\n]*7\.2/i', $md ) );
 t( '14.14 / 14.15: readme.txt has the 1.3.3 and 1.3.2 changelog entries', (bool) preg_match( '/^=\s*1\.3\.3\b[^\n]*=/m', $readme ) && (bool) preg_match( '/^=\s*1\.3\.2\b[^\n]*=/m', $readme ) );
 t( '14.11: the plugin header has no "Network: true"', ! preg_match( '/^\s*\*\s*Network:\s*true/mi', $main ) );
 

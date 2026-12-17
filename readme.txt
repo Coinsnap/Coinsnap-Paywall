@@ -1,7 +1,7 @@
 === Coinsnap Bitcoin Paywall ===
 Contributors: coinsnap
 Tags: bitcoin, lightning, paywall, micropayments, btcpay
-Requires at least: 5.2
+Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 1.3.4

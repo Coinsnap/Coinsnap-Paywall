@@ -34,7 +34,7 @@ Coinsnap is **Bitcoin payment software for merchants** and a brand of **Onlinesh
 
 Current plugin version: **1.3.4**
 
-- WordPress **5.2 or newer**
+- WordPress **6.2 or newer**
 - PHP **8.0 or newer**
 - Tested with WordPress **7.2**
 - A **Coinsnap merchant account**, or
