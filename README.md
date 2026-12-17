@@ -32,7 +32,7 @@ Coinsnap is **Bitcoin payment software for merchants** and a brand of **Onlinesh
 
 ## Current version and requirements
 
-Current plugin version: **1.3.3**
+Current plugin version: **1.3.4**
 
 - WordPress **5.2 or newer**
 - PHP **8.0 or newer**
@@ -233,3 +233,6 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 * Update: When a connection fails, the connection status shows the payment server's reason (for example "HTTP 401: Unauthorized"). A refused invoice is written to the log with the reason.
 * Update: Invoices carry an order ID and details of the purchase (post title, paywall, access duration), so payments are easier to match in Coinsnap or BTCPay Server.
 * Compatibility with WordPress 7.1 is tested.
+
+#### 1.3.4 :: 2026-12-17
+* Fix: Version 1.3.3 was published on WordPress.org without one of its files (includes/class-coinsnap-paywall-security.php), so the plugin stopped with a fatal error after the update. The file is included again. No other changes.
