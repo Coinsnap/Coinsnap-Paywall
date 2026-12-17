@@ -27,7 +27,7 @@ if ( ! function_exists( 'coinsnap_paywall_core' ) ) {
 		if ( null === $core ) {
 			$core = new \CoinsnapCore\PluginInstance(
 				array(
-					'plugin_name'              => 'Coinsnap Bitcoin Paywall',
+					'plugin_name'              => 'Coinsnap Paywall',
 					'option_key'               => 'coinsnap_paywall_options',
 					'webhook_key'              => 'coinsnap_paywall_webhook',
 					'table_suffix'             => 'coinsnap_paywall_payments',

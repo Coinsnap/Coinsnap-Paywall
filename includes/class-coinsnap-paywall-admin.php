@@ -15,7 +15,7 @@ use CoinsnapCore\Webhook\Registrar;
  * core's BTCPay "Connect" flow, and the webhook connection (core's Registrar, only on requests by a user with
  * manage_options). The paywall post type and its meta box stay in Coinsnap_Paywall_Shortcode_Metabox.
  *
- * Menu (slugs of 1.3.3 kept): "Coinsnap Bitcoin Paywall" (coinsnap_paywall) opens the settings; "Paywall
+ * Menu (slugs of 1.3.3 kept): "Coinsnap Paywall" (coinsnap_paywall) opens the settings; "Paywall
  * Shortcodes"; "Transactions" (coinsnap_paywall-transactions); "Logs" (coinsnap_paywall-logs). Core sends the
  * admin back to coinsnap_paywall-settings after BTCPay's key page: a hidden page with the same settings screen.
  */
@@ -186,7 +186,10 @@ class Coinsnap_Paywall_Admin {
 	}
 
 	public static function menu(): void {
-		add_menu_page( 'Coinsnap Bitcoin Paywall', 'Coinsnap Bitcoin Paywall', 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ], 'dashicons-lock', 100 );
+		// Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+		// double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+		$menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cmVjdCB4PSI1IiB5PSIxMCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjExIiByeD0iMiIvPjxwYXRoIGQ9Ik04IDEwVjdhNCA0IDAgMCAxIDggMHYzTTEyIDE0djMiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
+		add_menu_page( 'Coinsnap Paywall', 'Coinsnap Paywall', 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ], $menu_icon, 100.01 ); // One block for all Coinsnap plugins: Paywall .01, Donation .02, Invoice Form .03, Crowdfunding .04, Booking Form .05, Pay-per-comment .06, Voting .07.
 		add_submenu_page( 'coinsnap_paywall', __( 'Settings', 'coinsnap-paywall' ), __( 'Settings', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ] );
 		add_submenu_page( 'coinsnap_paywall', __( 'Paywall Shortcodes', 'coinsnap-paywall' ), __( 'Paywall Shortcodes', 'coinsnap-paywall' ), 'manage_options', 'edit.php?post_type=paywall-shortcode' );
 		add_submenu_page( 'coinsnap_paywall', __( 'Transactions', 'coinsnap-paywall' ), __( 'Transactions', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-transactions', [ __CLASS__, 'transactions_page' ] );
@@ -227,7 +230,7 @@ class Coinsnap_Paywall_Admin {
 		if ( coinsnap_paywall_core_ok() ) {
 			return false;
 		}
-		echo '<div class="wrap"><h1>Coinsnap Bitcoin Paywall</h1><p>'
+		echo '<div class="wrap"><h1>Coinsnap Paywall</h1><p>'
 			. esc_html__( 'This page needs a newer Coinsnap payment library than the one running on this site. See the notice above.', 'coinsnap-paywall' )
 			. '</p></div>';
 		return true;
@@ -251,7 +254,7 @@ class Coinsnap_Paywall_Admin {
 			$running = function_exists( 'coinsnap_core_active' ) ? (string) coinsnap_core_active()['version'] : '';
 			echo '<div class="notice notice-error"><p>' . esc_html( sprintf(
 				/* translators: %s: version of the Coinsnap payment library that runs on the site */
-				__( 'Coinsnap Bitcoin Paywall takes no payments: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it. Content stays locked; access already paid for stays.', 'coinsnap-paywall' ),
+				__( 'Coinsnap Paywall takes no payments: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it. Content stays locked; access already paid for stays.', 'coinsnap-paywall' ),
 				'' !== $running ? $running : '?'
 			) ) . '</p></div>';
 			return;
@@ -265,8 +268,8 @@ class Coinsnap_Paywall_Admin {
 		$result = (string) filter_input( INPUT_GET, 'coinsnap_paywall_webhook', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
 		if ( 'ok' === $result || 'failed' === $result ) {
 			echo '<div class="notice notice-' . ( 'ok' === $result ? 'success' : 'error' ) . ' is-dismissible"><p>' . esc_html( 'ok' === $result
-				? __( 'Coinsnap Bitcoin Paywall: webhook connected.', 'coinsnap-paywall' )
-				: __( 'Coinsnap Bitcoin Paywall: the webhook could not be connected.', 'coinsnap-paywall' ) ) . '</p></div>';
+				? __( 'Coinsnap Paywall: webhook connected.', 'coinsnap-paywall' )
+				: __( 'Coinsnap Paywall: the webhook could not be connected.', 'coinsnap-paywall' ) ) . '</p></div>';
 		}
 
 		// No API call here: only what the last connection attempt left.
@@ -282,7 +285,7 @@ class Coinsnap_Paywall_Admin {
 				: __( 'Payments still work. To also unlock content when the buyer closes the page early, connect the webhook.', 'coinsnap-paywall' );
 			printf(
 				'<div class="notice notice-warning"><p>%s%s</p><p>%s <a class="button" href="%s">%s</a></p></div>',
-				esc_html__( 'Coinsnap Bitcoin Paywall: the webhook is not connected.', 'coinsnap-paywall' ),
+				esc_html__( 'Coinsnap Paywall: the webhook is not connected.', 'coinsnap-paywall' ),
 				'' === $reason ? '' : ' ' . esc_html( sprintf(
 					/* translators: %s: reason given by the payment provider */
 					__( 'The payment provider answered: %s', 'coinsnap-paywall' ),

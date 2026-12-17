@@ -1,10 +1,10 @@
-# Coinsnap Bitcoin Paywall for WordPress
+# Coinsnap Paywall for WordPress
 
-![Coinsnap Bitcoin Paywall Plugin for WordPress](https://resources.coinsnap.org/products/paywall/images/cover.png)
+![Coinsnap Paywall Plugin for WordPress](https://resources.coinsnap.org/products/paywall/images/cover.png)
 
 **Bitcoin paywall plugin for WordPress — lock articles, videos, files, downloads or content sections and unlock them with a one-time Bitcoin or Lightning payment.**
 
-Coinsnap Bitcoin Paywall turns WordPress into a simple **pay-per-access** platform. Publishers and creators can protect premium content with a shortcode, define a price and access duration, and let visitors unlock the content after a successful Bitcoin payment.
+Coinsnap Paywall turns WordPress into a simple **pay-per-access** platform. Publishers and creators can protect premium content with a shortcode, define a price and access duration, and let visitors unlock the content after a successful Bitcoin payment.
 
 Visitors do not need a subscription or user account to pay. Payments can be made with **Bitcoin via Lightning or on-chain** using **Coinsnap** or your own **BTCPay Server**.
 
@@ -44,7 +44,7 @@ For settlement with Coinsnap, you can use a compatible Bitcoin or Lightning wall
 
 ## Typical use cases
 
-Use Coinsnap Bitcoin Paywall to monetize:
+Use Coinsnap Paywall to monetize:
 
 - premium articles and reports
 - research and market analysis
@@ -58,7 +58,7 @@ Use Coinsnap Bitcoin Paywall to monetize:
 
 ## How it works
 
-1. Install and activate Coinsnap Bitcoin Paywall.
+1. Install and activate Coinsnap Paywall.
 2. Connect **Coinsnap** or your own **BTCPay Server**.
 3. Create a new paywall in **Paywall Shortcodes**.
 4. Give the paywall a name and description.
@@ -120,9 +120,9 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 ### Install from WordPress.org
 
 1. In WordPress, go to **Plugins → Add New**.
-2. Search for **Coinsnap Bitcoin Paywall**.
+2. Search for **Coinsnap Paywall**.
 3. Click **Install Now** and activate the plugin.
-4. Open **Coinsnap Bitcoin Paywall → Settings**.
+4. Open **Coinsnap Paywall → Settings**.
 5. Connect Coinsnap or BTCPay Server.
 6. Open **Paywall Shortcodes** and create a paywall.
 7. Configure price, currency, access duration and theme.
@@ -138,7 +138,7 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 
 ## Resources
 
-- [Coinsnap Bitcoin Paywall product page](https://coinsnap.io/wp-plugins/wp-bitcoin-paywall/)
+- [Coinsnap Paywall product page](https://coinsnap.io/wp-plugins/wp-bitcoin-paywall/)
 - [WordPress Bitcoin Paywall User Guide](https://coinsnap.io/user-guides/wp-bitcoin-paywall-user-guide/)
 - [WordPress Plugin Directory](https://wordpress.org/plugins/coinsnap-paywall/)
 - [Demo](https://btcpaywall.com/)
@@ -151,7 +151,7 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 
 ## Frequently Asked Questions
 
-### What does the Coinsnap Bitcoin Paywall do?
+### What does the Coinsnap Paywall do?
 
 It locks WordPress content and unlocks it after a successful one-time Bitcoin or Lightning payment.
 

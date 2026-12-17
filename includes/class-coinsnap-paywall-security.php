@@ -8,7 +8,7 @@ use CoinsnapCore\Database\PaymentTable;
 use CoinsnapCore\Util\ProviderFactory;
 
 /**
- * Server-side payment and access security for Coinsnap Bitcoin Paywall.
+ * Server-side payment and access security for Coinsnap Paywall.
  *
  * Follows the Coinsnap Plugin Security Guide:
  * - the price, currency and duration of an invoice come from the paywall saved on the server;

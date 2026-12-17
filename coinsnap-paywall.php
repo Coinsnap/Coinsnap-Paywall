@@ -1,9 +1,9 @@
 <?php
 /*
- * Plugin Name:        Coinsnap Bitcoin Paywall
+ * Plugin Name:        Coinsnap Paywall
  * Plugin URI:         https://coinsnap.io
  * Description:        A plugin for Paywall using Bitcoin and Lightning payments via Coinsnap and BTCPay payment gateways.
- * Version:            1.3.4
+ * Version:            1.3.5
  * Author:             Coinsnap
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-paywall
@@ -27,7 +27,7 @@ if ( ! defined( 'COINSNAP_PAYWALL_REFERRAL_CODE' ) ) {
 	define( 'COINSNAP_PAYWALL_REFERRAL_CODE', 'D72896' );
 }
 if ( ! defined( 'COINSNAP_PAYWALL_VERSION' ) ) {
-	define( 'COINSNAP_PAYWALL_VERSION', '1.3.4' );
+	define( 'COINSNAP_PAYWALL_VERSION', '1.3.5' );
 }
 if ( ! defined( 'COINSNAP_PAYWALL_PHP_VERSION' ) ) {
 	define( 'COINSNAP_PAYWALL_PHP_VERSION', '8.0' );
@@ -203,7 +203,7 @@ class CoinsnapPaywall {
             wp_die('Unauthorized!', '', ['response' => 401]);
         }
         if ( ! coinsnap_paywall_core_ok() ) {
-            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Bitcoin Paywall: the Coinsnap payment library on this site is too old; no payments are taken.', 'coinsnap-paywall')]);
+            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Paywall: the Coinsnap payment library on this site is too old; no payments are taken.', 'coinsnap-paywall')]);
         }
 
         $_provider = Coinsnap_Paywall_Security::provider();
@@ -215,11 +215,11 @@ class CoinsnapPaywall {
         }
 
         $_message_disconnected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Paywall: Coinsnap server is disconnected', 'coinsnap-paywall') :
-            __('Coinsnap Bitcoin Paywall: BTCPay server is disconnected', 'coinsnap-paywall');
+            __('Coinsnap Paywall: Coinsnap server is disconnected', 'coinsnap-paywall') :
+            __('Coinsnap Paywall: BTCPay server is disconnected', 'coinsnap-paywall');
         $_message_connected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Paywall: Coinsnap server is connected', 'coinsnap-paywall') :
-            __('Coinsnap Bitcoin Paywall: BTCPay server is connected', 'coinsnap-paywall');
+            __('Coinsnap Paywall: Coinsnap server is connected', 'coinsnap-paywall') :
+            __('Coinsnap Paywall: BTCPay server is connected', 'coinsnap-paywall');
 
         if ( ! Coinsnap_Paywall_Security::is_configured() ) {
             $this->sendJsonResponse(['result' => false, 'message' => $_message_disconnected.' ('.__('server URL, store ID or API key is not set', 'coinsnap-paywall').')']);
@@ -242,7 +242,7 @@ class CoinsnapPaywall {
             }
         }
         catch (\Throwable $e) {
-            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall')]);
+            $this->sendJsonResponse(['result' => false, 'message' => __('Coinsnap Paywall: API connection is not established', 'coinsnap-paywall')]);
         }
 
         if(isset($checkInvoice) && $checkInvoice['result']){
@@ -269,7 +269,7 @@ class CoinsnapPaywall {
             }
         }
         catch (\Throwable $e) {
-            $response['message'] =  __('Coinsnap Bitcoin Paywall: API connection is not established', 'coinsnap-paywall');
+            $response['message'] =  __('Coinsnap Paywall: API connection is not established', 'coinsnap-paywall');
         }
         $response['message'] = wp_strip_all_tags( $response['message'] );
 
