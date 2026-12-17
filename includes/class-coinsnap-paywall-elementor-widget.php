@@ -13,7 +13,7 @@ class Coinsnap_Paywall_Elementor_Widget extends Widget_Base {
     }
 
     public function get_title() {
-        return 'Coinsnap Bitcoin Paywall';
+        return 'Coinsnap Paywall';
     }
 
     public function get_icon() {
@@ -29,14 +29,14 @@ class Coinsnap_Paywall_Elementor_Widget extends Widget_Base {
         $this->start_controls_section(
             'section_content',
             [
-                'label' => __( 'Coinsnap Bitcoin Paywall', 'coinsnap-paywall'),
+                'label' => __( 'Coinsnap Paywall', 'coinsnap-paywall'),
             ]
         );
 
         $this->add_control(
             'shortcode_text',
             [
-                'label' => __( 'Coinsnap Bitcoin Paywall', 'coinsnap-paywall'),
+                'label' => __( 'Coinsnap Paywall', 'coinsnap-paywall'),
                 'type' => Controls_Manager::TEXT,
                 'default' => '[paywall_payment id=""]',
             ]
