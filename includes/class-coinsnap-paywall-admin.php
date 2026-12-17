@@ -186,7 +186,10 @@ class Coinsnap_Paywall_Admin {
 	}
 
 	public static function menu(): void {
-		add_menu_page( 'Coinsnap Bitcoin Paywall', 'Coinsnap Bitcoin Paywall', 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ], 'dashicons-lock', 100 );
+		// Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+		// double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+		$menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cmVjdCB4PSI1IiB5PSIxMCIgd2lkdGg9IjE0IiBoZWlnaHQ9IjExIiByeD0iMiIvPjxwYXRoIGQ9Ik04IDEwVjdhNCA0IDAgMCAxIDggMHYzTTEyIDE0djMiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
+		add_menu_page( 'Coinsnap Paywall', 'Coinsnap Paywall', 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ], $menu_icon, 100 );
 		add_submenu_page( 'coinsnap_paywall', __( 'Settings', 'coinsnap-paywall' ), __( 'Settings', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall', [ __CLASS__, 'settings_page' ] );
 		add_submenu_page( 'coinsnap_paywall', __( 'Paywall Shortcodes', 'coinsnap-paywall' ), __( 'Paywall Shortcodes', 'coinsnap-paywall' ), 'manage_options', 'edit.php?post_type=paywall-shortcode' );
 		add_submenu_page( 'coinsnap_paywall', __( 'Transactions', 'coinsnap-paywall' ), __( 'Transactions', 'coinsnap-paywall' ), 'manage_options', 'coinsnap_paywall-transactions', [ __CLASS__, 'transactions_page' ] );
