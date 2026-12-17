@@ -2,9 +2,9 @@
 Contributors: coinsnap
 Tags: bitcoin, lightning, paywall, micropayments, btcpay
 Requires at least: 5.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.3.3
+Stable tag: 1.3.4
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -228,3 +228,6 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 * Update: When a connection fails, the connection status shows the payment server's reason (for example "HTTP 401: Unauthorized"). A refused invoice is written to the log with the reason.
 * Update: Invoices carry an order ID and details of the purchase (post title, paywall, access duration), so payments are easier to match in Coinsnap or BTCPay Server.
 * Compatibility with WordPress 7.1 is tested.
+
+= 1.3.4 :: 2026-12-17 =
+* Fix: Version 1.3.3 was published on WordPress.org without one of its files (includes/class-coinsnap-paywall-security.php), so the plugin stopped with a fatal error after the update. The file is included again. No other changes.
