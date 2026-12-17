@@ -8,7 +8,7 @@
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-paywall
  * Domain Path:         /languages
- * Tested up to:        7.1
+ * Tested up to:        7.2
  * License:             GPL2
  * License URI:         https://www.gnu.org/licenses/gpl-2.0.html
  */
